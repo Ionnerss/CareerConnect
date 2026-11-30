@@ -547,8 +547,6 @@ describe("NotificationsPage", () => {
   });
 
   describe("dismissal", () => {
-
-
     it("closes the confirmation dialog when clicking the backdrop", async () => {
       await renderLoadedPage();
 
@@ -580,6 +578,136 @@ describe("NotificationsPage", () => {
 
       expect(screen.getByRole("alertdialog")).toBeDefined();
     });
+
+    it("opens the dialog using showModal and closes it on cleanup", async () => {
+      const showModal = vi.fn(function (this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      });
+
+      const close = vi.fn(function (this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      });
+
+      const originalShowModal = Object.getOwnPropertyDescriptor(
+        HTMLDialogElement.prototype,
+        "showModal",
+      );
+
+      const originalClose = Object.getOwnPropertyDescriptor(
+        HTMLDialogElement.prototype,
+        "close",
+      );
+
+      Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+        configurable: true,
+        value: showModal,
+      });
+
+      Object.defineProperty(HTMLDialogElement.prototype, "close", {
+        configurable: true,
+        value: close,
+      });
+
+      try {
+        const { unmount } = render(<NotificationsPage />);
+
+        await screen.findByRole("heading", { name: "Stay in the loop." });
+
+        fireEvent.click(
+          within(getApplicationSection()).getByRole("button", {
+            name: "Clear all",
+          }),
+        );
+
+        expect(showModal).toHaveBeenCalledTimes(1);
+
+        unmount();
+
+        expect(close).toHaveBeenCalledTimes(1);
+      } finally {
+        if (originalShowModal) {
+          Object.defineProperty(
+            HTMLDialogElement.prototype,
+            "showModal",
+            originalShowModal,
+          );
+        } else {
+          delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>)
+            .showModal;
+        }
+
+        if (originalClose) {
+          Object.defineProperty(
+            HTMLDialogElement.prototype,
+            "close",
+            originalClose,
+          );
+        } else {
+          delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>)
+            .close;
+        }
+      }
+    });
+
+    it("opens the dialog using the open attribute when showModal is unavailable", async () => {
+      const originalShowModal = Object.getOwnPropertyDescriptor(
+        HTMLDialogElement.prototype,
+        "showModal",
+      );
+
+      Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+        configurable: true,
+        value: undefined,
+      });
+
+      try {
+        await renderLoadedPage();
+
+        fireEvent.click(
+          within(getApplicationSection()).getByRole("button", {
+            name: "Clear all",
+          }),
+        );
+
+        expect(
+          screen.getByRole("alertdialog").hasAttribute("open"),
+        ).toBe(true);
+      } finally {
+        if (originalShowModal) {
+          Object.defineProperty(
+            HTMLDialogElement.prototype,
+            "showModal",
+            originalShowModal,
+          );
+        } else {
+          delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>)
+            .showModal;
+        }
+      }
+    });
+
+    it("closes the dialog when the cancel event is triggered", async () => {
+      await renderLoadedPage();
+
+      fireEvent.click(
+        within(getApplicationSection()).getByRole("button", {
+          name: "Clear all",
+        }),
+      );
+
+      const dialog = screen.getByRole("alertdialog");
+
+      fireEvent(
+        dialog,
+        new Event("cancel", {
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
     it("dismisses an individual notification", async () => {
       const changed = vi.fn();
 
