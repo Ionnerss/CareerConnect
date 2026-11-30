@@ -688,7 +688,7 @@ function ClearConfirmation({
         role="alertdialog"
         aria-labelledby="clear-title"
         aria-describedby="clear-description"
-        className="m-0 flex w-full max-w-[430px] flex-col border-0 bg-transparent p-0"
+        className="m-auto flex w-full max-w-[430px] flex-col border-0 bg-transparent p-0"
         onCancel={(event) => {
           event.preventDefault();
 
