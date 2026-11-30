@@ -651,3 +651,235 @@ describe("ApplyToJob", () => {
     });
   });
 });
+describe("ApplyToJob additional edge cases", () => {
+  it("shows an MFA error when loading resumes requires two-factor authentication", async () => {
+    const user = userEvent.setup();
+
+    mocks.getActiveApplicationResumes.mockResolvedValue({
+      ok: false,
+      reason: "mfa_required",
+    });
+
+    render(<ApplyToJob jobId={JOB_ID} />);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Apply for this job",
+      }),
+    );
+
+    expect(
+      (await screen.findByRole("alert")).textContent,
+    ).toContain(
+      "Complete two-factor authentication at /auth/mfa, then retry.",
+    );
+
+    expect(mocks.submitJobApplication).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      reason: "mfa_required",
+      message:
+        "Complete two-factor authentication at /auth/mfa, then retry.",
+    },
+    {
+      reason: "auth_unavailable",
+      message:
+        "Unable to verify your session. Please retry later.",
+    },
+  ])(
+    "displays the correct submission error for $reason",
+    async ({ reason, message }) => {
+      const user = userEvent.setup();
+
+      mocks.submitJobApplication.mockResolvedValue({
+        ok: false,
+        reason,
+      });
+
+      render(<ApplyToJob jobId={JOB_ID} />);
+
+      await selectResume(user);
+
+      await user.click(
+        screen.getByRole("button", {
+          name: "Submit application",
+        }),
+      );
+
+      expect(
+        (await screen.findByRole("alert")).textContent,
+      ).toContain(message);
+
+      const submitButton = screen.getByRole("button", {
+        name: "Submit application",
+      }) as HTMLButtonElement;
+
+      expect(submitButton.disabled).toBe(false);
+
+      expect(
+        screen.queryByText("Application submitted successfully!"),
+      ).toBeNull();
+    },
+  );
+
+  it("disables submission again when the resume selection is cleared", async () => {
+    const user = userEvent.setup();
+
+    render(<ApplyToJob jobId={JOB_ID} />);
+
+    const select = await selectResume(user);
+
+    const submitButton = screen.getByRole("button", {
+      name: "Submit application",
+    }) as HTMLButtonElement;
+
+    expect(submitButton.disabled).toBe(false);
+
+    await user.selectOptions(select, "");
+
+    expect(select.value).toBe("");
+    expect(submitButton.disabled).toBe(true);
+    expect(mocks.submitJobApplication).not.toHaveBeenCalled();
+  });
+
+  it("prevents cancellation while an application submission is pending", async () => {
+    const user = userEvent.setup();
+
+    const pending = deferred<{
+      ok: true;
+      applicationId: string;
+    }>();
+
+    mocks.submitJobApplication.mockReturnValue(pending.promise);
+
+    render(<ApplyToJob jobId={JOB_ID} />);
+
+    await selectResume(user);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Submit application",
+      }),
+    );
+
+    const cancelButton = screen.getByRole("button", {
+      name: "Cancel",
+    }) as HTMLButtonElement;
+
+    expect(cancelButton.disabled).toBe(true);
+
+    await user.click(cancelButton);
+
+    expect(
+      screen.getByRole("button", {
+        name: "Submitting...",
+      }),
+    ).toBeTruthy();
+
+    await act(async () => {
+      pending.resolve({
+        ok: true,
+        applicationId: APPLICATION_ID,
+      });
+    });
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Application submitted successfully!",
+    );
+
+    expect(mocks.submitJobApplication).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes the resume list after a resume becomes unavailable", async () => {
+    const user = userEvent.setup();
+
+    mocks.getActiveApplicationResumes
+      .mockResolvedValueOnce({
+        ok: true,
+        resumes: sampleResumes,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        resumes: [sampleResumes[1]],
+      });
+
+    mocks.submitJobApplication.mockResolvedValue({
+      ok: false,
+      reason: "resume_unavailable",
+    });
+
+    render(<ApplyToJob jobId={JOB_ID} />);
+
+    await selectResume(user);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Submit application",
+      }),
+    );
+
+    expect(
+      (await screen.findByRole("alert")).textContent,
+    ).toContain("The selected resume is no longer available.");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Refresh resumes",
+      }),
+    );
+
+    const select = (await screen.findByRole("combobox", {
+      name: "Select resume",
+    })) as HTMLSelectElement;
+
+    expect(select.value).toBe("");
+
+    expect(
+      [...select.options].map((option) => option.value),
+    ).toEqual(["", SECOND_RESUME_ID]);
+
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    expect(
+      mocks.getActiveApplicationResumes,
+    ).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears submission errors when the application is cancelled and reopened", async () => {
+    const user = userEvent.setup();
+
+    mocks.submitJobApplication.mockResolvedValue({
+      ok: false,
+      reason: "already_applied",
+    });
+
+    render(<ApplyToJob jobId={JOB_ID} />);
+
+    await selectResume(user);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Submit application",
+      }),
+    );
+
+    expect(
+      (await screen.findByRole("alert")).textContent,
+    ).toContain("You have already applied to this job.");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+
+    const select = await openApplicationForm(user);
+
+    expect(select.value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    expect(mocks.submitJobApplication).toHaveBeenCalledOnce();
+  });
+});
