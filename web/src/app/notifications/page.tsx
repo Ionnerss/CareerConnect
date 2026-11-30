@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import type {
@@ -99,7 +99,6 @@ function getDismissedIds(userId: string): string[] {
     return [];
   }
 }
-
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -485,7 +484,6 @@ function NotificationSection({
         </div>
       </div>
 
-      {/* Section-specific actions */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -514,7 +512,6 @@ function NotificationSection({
         </span>
       </div>
 
-      {/* Filters */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF0F5] pb-4">
         <div
           role="group"
@@ -655,74 +652,105 @@ function ClearConfirmation({
   onConfirm: () => void;
   saving: boolean;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+
+    if (!dialog) return;
+
+    if (typeof dialog.showModal === "function") {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+
+    return () => {
+      if (typeof dialog.close === "function" && dialog.open) {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
+    };
+  }, []);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1726]/60 px-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1726]/60 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) {
           onCancel();
         }
       }}
     >
-      <div
+      <dialog
+        ref={dialogRef}
         role="alertdialog"
-        aria-modal="true"
         aria-labelledby="clear-title"
         aria-describedby="clear-description"
-        className="w-full max-w-[430px] rounded-[24px] border border-[#E5EAF1] bg-white p-6 shadow-2xl sm:p-7"
+        className="m-auto flex w-full max-w-[430px] flex-col border-0 bg-transparent p-0"
+        onCancel={(event) => {
+          event.preventDefault();
+
+          if (!saving) {
+            onCancel();
+          }
+        }}
       >
-        <div className="flex items-start justify-between">
-          <div className="flex size-12 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#DC2626]">
-            <AlertTriangle className="size-6" />
+        <div className="w-full rounded-[24px] border border-[#E5EAF1] bg-white p-6 shadow-2xl sm:p-7">
+          <div className="flex items-start justify-between">
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#DC2626]">
+              <AlertTriangle className="size-6" aria-hidden="true" />
+            </div>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onCancel}
+              aria-label="Close confirmation"
+              className="flex size-9 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#334155]"
+            >
+              <X className="size-5" aria-hidden="true" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onCancel}
-            aria-label="Close confirmation"
-            className="flex size-9 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#334155]"
+          <h2
+            id="clear-title"
+            className="mt-5 text-xl font-extrabold tracking-tight text-[#0E1726]"
           >
-            <X className="size-5" />
-          </button>
+            Clear {categoryTitle.toLowerCase()}?
+          </h2>
+
+          <p
+            id="clear-description"
+            className="mt-2 text-sm leading-6 text-[#64748B]"
+          >
+            All notifications in this section will be cleared.
+            This action cannot be undone.
+          </p>
+
+          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onCancel}
+              className="rounded-xl border border-[#E2E8F0] px-5 py-2.5 text-sm font-bold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onConfirm}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              {saving ? "Clearing..." : "Clear all"}
+            </button>
+          </div>
         </div>
-
-        <h2
-          id="clear-title"
-          className="mt-5 text-xl font-extrabold tracking-tight text-[#0E1726]"
-        >
-          Clear {categoryTitle.toLowerCase()}?
-        </h2>
-
-        <p
-          id="clear-description"
-          className="mt-2 text-sm leading-6 text-[#64748B]"
-        >
-          All notifications in this section will be cleared.
-          This action cannot be undone.
-        </p>
-
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onCancel}
-            className="rounded-xl border border-[#E2E8F0] px-5 py-2.5 text-sm font-bold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onConfirm}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#B91C1C] disabled:opacity-50"
-          >
-            <Trash2 className="size-4" />
-            {saving ? "Clearing..." : "Clear all"}
-          </button>
-        </div>
-      </div>
+      </dialog>
     </div>
   );
 }
@@ -741,45 +769,46 @@ export default function NotificationsPage() {
   useEffect(() => {
     let cancelled = false;
 
-   async function loadNotifications() {
-  try {
-    const supabase = createClient();
+    async function loadNotifications() {
+      try {
+        const supabase = createClient();
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
 
-    if (authError || !user) {
-      throw new Error("Please sign in to view notifications.");
+        if (authError || !user) {
+          throw new Error("Please sign in to view notifications.");
+        }
+
+        const previouslyDismissed = getDismissedIds(user.id);
+
+        if (previouslyDismissed.length > 0) {
+          await dismissNotificationsFromDatabase(previouslyDismissed);
+          localStorage.removeItem(storageKey(user.id));
+        }
+
+        const data =
+          await notificationService.getNotifications(user.id);
+
+        if (!cancelled) {
+          setUserId(user.id);
+          setNotifications(data);
+          setError(null);
+        }
+      } catch (error) {
+        console.error("Unable to load notifications:", error);
+
+        if (!cancelled) {
+          setError("Unable to load notifications. Please try again.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-    const previouslyDismissed = getDismissedIds(user.id);
-
-    if (previouslyDismissed.length > 0) {
-      await dismissNotificationsFromDatabase(previouslyDismissed);
-      localStorage.removeItem(storageKey(user.id));
-    }
-
-    const data =
-      await notificationService.getNotifications(user.id);
-
-    if (!cancelled) {
-      setUserId(user.id);
-      setNotifications(data);
-      setError(null);
-    }
-  } catch (error) {
-    console.error("Unable to load notifications:", error);
-
-    if (!cancelled) {
-      setError("Unable to load notifications. Please try again.");
-    }
-  } finally {
-    if (!cancelled) {
-      setLoading(false);
-    }
-  }
-}
 
     void loadNotifications();
 
@@ -834,8 +863,6 @@ export default function NotificationsPage() {
     }
   }
 
-  // Opening a notification counts as reading it. Navigation starts right away,
-  // so the save runs in the background and a failure is ignored (it stays unread).
   function openNotification(id: string) {
     const notification = notifications.find((item) => item.id === id);
 
@@ -880,8 +907,8 @@ export default function NotificationsPage() {
       setNotifications(refreshed);
 
       window.dispatchEvent(
-      new Event(NOTIFICATIONS_CHANGED_EVENT)
-      );  
+        new Event(NOTIFICATIONS_CHANGED_EVENT)
+      );
 
       setError(
         results.some((result) => result.status === "rejected")
@@ -889,44 +916,46 @@ export default function NotificationsPage() {
           : null
       );
     } catch {
-      setError( "Unable to refresh notification status. Please reload the page.");
+      setError(
+        "Unable to refresh notification status. Please reload the page."
+      );
     } finally {
       setSaving(false);
     }
   }
 
- async function dismissNotifications(ids: string[]) {
-  if (saving || !userId || ids.length === 0) return;
+  async function dismissNotifications(ids: string[]) {
+    if (saving || !userId || ids.length === 0) return;
 
-  setSaving(true);
+    setSaving(true);
 
-  try {
-    await dismissNotificationsFromDatabase(ids);
+    try {
+      await dismissNotificationsFromDatabase(ids);
 
-    const dismissed = new Set(ids);
+      const dismissed = new Set(ids);
 
-    setNotifications((current) =>
-      current.filter(
-        (notification) => !dismissed.has(notification.id)
-      )
-    );
+      setNotifications((current) =>
+        current.filter(
+          (notification) => !dismissed.has(notification.id)
+        )
+      );
 
-    window.dispatchEvent(
-      new Event(NOTIFICATIONS_CHANGED_EVENT)
-    );
+      window.dispatchEvent(
+        new Event(NOTIFICATIONS_CHANGED_EVENT)
+      );
 
-    setError(null);
-    setClearCategory(null);
-  } catch (error) {
-    console.error("Unable to dismiss notifications:", error);
+      setError(null);
+      setClearCategory(null);
+    } catch (error) {
+      console.error("Unable to dismiss notifications:", error);
 
-    setError(
-      "Unable to dismiss notifications. Please try again."
-    );
-  } finally {
-    setSaving(false);
+      setError(
+        "Unable to dismiss notifications. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
-}
 
   function clearAll() {
     if (!clearCategory) return;
@@ -964,7 +993,6 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      {/* Compact hero */}
       <section className="relative overflow-hidden bg-[#0E1726] text-white">
         <div
           aria-hidden="true"
@@ -1035,7 +1063,6 @@ export default function NotificationsPage() {
         </div>
       </section>
 
-      {/* Notification overview */}
       <div className="relative z-10 mx-auto -mt-11 max-w-[1200px] px-4 sm:px-6">
         <div className="rounded-[24px] border border-[#E5EAF1] bg-white px-5 py-4 shadow-[0_10px_35px_rgba(14,23,38,0.07)] sm:px-7">
           <div>
@@ -1093,7 +1120,6 @@ export default function NotificationsPage() {
           </div>
         </div>
 
-        {/* Independent notification sections */}
         <div className="mt-6 space-y-5">
           {sections.map((config) => (
             <NotificationSection
