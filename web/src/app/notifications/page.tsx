@@ -889,9 +889,7 @@ export default function NotificationsPage() {
           : null
       );
     } catch {
-      setError(
-        "Unable to refresh notification status. Please reload the page."
-      );
+      setError( "Unable to refresh notification status. Please reload the page.");
     } finally {
       setSaving(false);
     }
