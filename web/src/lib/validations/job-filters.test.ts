@@ -85,4 +85,131 @@ describe("jobFiltersSchema", () => {
       }).success
     ).toBe(false);
   });
+
+  it("accepts equal minimum and maximum salaries", () => {
+    expect(
+      jobFiltersSchema.parse({
+        minSalary: "60000",
+        maxSalary: "60000",
+      })
+    ).toMatchObject({
+      minSalary: 60000,
+      maxSalary: 60000,
+    });
+  });
+
+  it("accepts a zero minimum salary", () => {
+    expect(
+      jobFiltersSchema.parse({ minSalary: "0" }).minSalary
+    ).toBe(0);
+  });
+
+  it("accepts salaries with two decimal places", () => {
+    expect(
+      jobFiltersSchema.parse({ minSalary: "50000.50" }).minSalary
+    ).toBe(50000.5);
+  });
+
+  it("accepts a minimum salary independently", () => {
+    const result = jobFiltersSchema.parse({
+      minSalary: "50000",
+    });
+
+    expect(result.minSalary).toBe(50000);
+    expect(result.maxSalary).toBeUndefined();
+  });
+
+  it("accepts a maximum salary independently", () => {
+    const result = jobFiltersSchema.parse({
+      maxSalary: "100000",
+    });
+
+    expect(result.maxSalary).toBe(100000);
+    expect(result.minSalary).toBeUndefined();
+  });
+
+  it("normalizes null filters to undefined", () => {
+    expect(
+      jobFiltersSchema.parse({
+        location: null,
+        minSalary: null,
+        maxSalary: null,
+        experienceLevel: null,
+        jobType: null,
+      })
+    ).toEqual({
+      location: undefined,
+      minSalary: undefined,
+      maxSalary: undefined,
+      experienceLevel: undefined,
+      jobType: undefined,
+    });
+  });
+
+  it("normalizes whitespace-only filters", () => {
+    expect(
+      jobFiltersSchema.parse({
+        location: "   ",
+        minSalary: "   ",
+        maxSalary: "   ",
+        experienceLevel: "   ",
+        jobType: "   ",
+      })
+    ).toEqual({
+      location: undefined,
+      minSalary: undefined,
+      maxSalary: undefined,
+      experienceLevel: undefined,
+      jobType: undefined,
+    });
+  });
+
+  it.each(["Mont_real", "Mont\\real"])(
+    "rejects prohibited location characters in %s",
+    (location) => {
+      expect(
+        jobFiltersSchema.safeParse({ location }).success
+      ).toBe(false);
+    }
+  );
+
+  it("accepts a location at the maximum allowed length", () => {
+    expect(
+      jobFiltersSchema.safeParse({
+        location: "a".repeat(150),
+      }).success
+    ).toBe(true);
+  });
+
+  it("rejects a location exceeding the maximum length", () => {
+    expect(
+      jobFiltersSchema.safeParse({
+        location: "a".repeat(151),
+      }).success
+    ).toBe(false);
+  });
+
+  it("preserves accented location names", () => {
+    expect(
+      jobFiltersSchema.parse({
+        location: "  Montréal  ",
+      }).location
+    ).toBe("Montréal");
+  });
+
+  it("rejects salaries exceeding ten integer digits", () => {
+    expect(
+      jobFiltersSchema.safeParse({
+        minSalary: "10000000000",
+      }).success
+    ).toBe(false);
+  });
+
+  it("rejects non-string salary inputs", () => {
+    expect(
+      jobFiltersSchema.safeParse({
+        minSalary: 50000,
+      }).success
+    ).toBe(false);
+  });
 });
