@@ -10,33 +10,33 @@ Job seekers usually tend to have a hard time managing job postings and lack the 
 
 ## Proposed solution
 
-Hence, CareerConnect provides a platform for all job seekers to get the most efficient and reliable job search on the market. The platform will offer an AI based agent to guide the user for creating a cover letter based on user input, job application and their resume. The web app will offer the user some job recommendations purely based on skills that they own and the possible inadequate years of work experience that they may have.
+Hence, CareerConnect provides a platform for all job seekers to get the most efficient and reliable job search on the market. The platform uses AI to recommend relevant jobs to job seekers and to help recruiters compare applicants against weighted job requirements. The web app will offer the user some job recommendations purely based on skills that they own and the possible inadequate years of work experience that they may have.
 
 ## Team members
 
-* Catalin
-* Matthew
-* Daksikan
-* Ray
-* Yousef
+- Catalin
+- Matthew
+- Daksikan
+- Ray
+- Yousef
 
 ## Technologies
 
 CareerConnect will use **Next.js**, **TypeScript**, and **PostgreSQL through Supabase**. This stack supports frontend and backend development within one application, with a relational database for users, job postings, and applications.
 
-| Category | Technology | Purpose |
-| --- | --- | --- |
-| Frontend and backend | Next.js / React | Build the user interface, API endpoints, and server-side application logic. |
-| Programming language | TypeScript | Improve reliability and maintainability through type checking. |
-| Database | PostgreSQL through Supabase | Store profiles, job postings, applications, and related data. |
-| Authentication | Supabase Auth | Handle registration, login, and user sessions. |
-| File storage | Supabase Storage | Store uploaded resumes with access controls. |
-| Styling and components | Tailwind CSS / shadcn/ui | Build a consistent, responsive interface. |
-| Input validation | Zod | Validate user input and server requests. |
-| Testing | Vitest / Playwright | Test application logic and complete user workflows. |
-| Version control and collaboration | Git / GitHub | Manage code, issues, branches, and pull requests. |
-| Continuous integration | GitHub Actions | Automate builds, tests, and code checks. |
-| Package management | npm | Manage dependencies and run project scripts. |
+| Category                          | Technology                  | Purpose                                                                     |
+| --------------------------------- | --------------------------- | --------------------------------------------------------------------------- |
+| Frontend and backend              | Next.js / React             | Build the user interface, API endpoints, and server-side application logic. |
+| Programming language              | TypeScript                  | Improve reliability and maintainability through type checking.              |
+| Database                          | PostgreSQL through Supabase | Store profiles, job postings, applications, and related data.               |
+| Authentication                    | Supabase Auth               | Handle registration, login, and user sessions.                              |
+| File storage                      | Supabase Storage            | Store uploaded resumes with access controls.                                |
+| Styling and components            | Tailwind CSS / shadcn/ui    | Build a consistent, responsive interface.                                   |
+| Input validation                  | Zod                         | Validate user input and server requests.                                    |
+| Testing                           | Vitest / Playwright         | Test application logic and complete user workflows.                         |
+| Version control and collaboration | Git / GitHub                | Manage code, issues, branches, and pull requests.                           |
+| Continuous integration            | GitHub Actions              | Automate builds, tests, and code checks.                                    |
+| Package management                | npm                         | Manage dependencies and run project scripts.                                |
 
 **AI integration:** An external AI API will support the required generative AI functionality. The provider and model are still to be selected.
 
@@ -49,7 +49,9 @@ CareerConnect will use **Next.js**, **TypeScript**, and **PostgreSQL through Sup
 - A Pull Request (PR) is created from the personal/feature branch into `dev`.
 - Team members review and test the PR before merging.
 - `dev` is eventually merged into `main` when the release is ready.
+
 ---
+
 - For each User-story, there will be a description and checkbox tasks associated with it.
 - Each member will be assigned to tasks based on respective roles.
 - When each task is done, the issue must be closed and the respective task must be checked in the user story.
@@ -109,4 +111,5 @@ local testing, deployment verification, and recovery guidance.
 7. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Proposed features ([More info here](https://github.com/Ionnerss/CareerConnect/wiki))
-* Skill gap map
+
+- Skill gap map
