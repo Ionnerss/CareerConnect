@@ -127,3 +127,131 @@ describe("openApplicantDocument", () => {
     expect(mocks.getApplicantDocumentUrl).toHaveBeenCalledWith(request);
   });
 });
+describe("updateApplicantStatus additional edge cases", () => {
+  // --------------------------------------------------
+  // Invalid status validation
+  // --------------------------------------------------
+
+  it.each([
+    ["empty status", ""],
+    ["lowercase status", "interview"],
+    ["uppercase status", "ACCEPTED"],
+    ["status with leading whitespace", " Interview"],
+    ["status with trailing whitespace", "Rejected "],
+    ["unsupported pending status", "Pending"],
+    ["null status", null],
+    ["undefined status", undefined],
+  ])("rejects %s before accessing the database", async (_scenario, status) => {
+    const result = await updateApplicantStatus(
+      APPLICATION_ID,
+      JOB_ID,
+      status as ApplicationStatus,
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Invalid status.",
+    });
+
+    expect(mocks.getUser).not.toHaveBeenCalled();
+    expect(mocks.calls).toEqual([]);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  // --------------------------------------------------
+  // Authorization and database error handling
+  // --------------------------------------------------
+
+  it("prevents status updates when the job lookup fails", async () => {
+    mocks.job = {
+      data: null,
+      error: { message: "Job lookup failed" },
+    };
+
+    const result = await updateApplicantStatus(
+      APPLICATION_ID,
+      JOB_ID,
+      "Interview",
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Unauthorized.",
+    });
+
+    expect(calls("applications", "update")).toHaveLength(0);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("propagates a database rejection of a status transition", async () => {
+    mocks.application = {
+      data: null,
+      error: { message: "Status transition not permitted." },
+    };
+
+    const result = await updateApplicantStatus(
+      APPLICATION_ID,
+      JOB_ID,
+      "Accepted",
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Status transition not permitted.",
+    });
+
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh the page when no application is updated", async () => {
+    mocks.application = {
+      data: null,
+      error: null,
+    };
+
+    const result = await updateApplicantStatus(
+      APPLICATION_ID,
+      JOB_ID,
+      "Rejected",
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Unable to update status.",
+    });
+
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  // --------------------------------------------------
+  // Successful status updates
+  // --------------------------------------------------
+  it("updates only the requested application status and refreshes the correct page once", async () => {
+    const result = await updateApplicantStatus(
+      APPLICATION_ID,
+      JOB_ID,
+      "Interview",
+    );
+
+    expect(result).toEqual({ success: true });
+
+    expect(calls("job", "select")).toEqual([["id"]]);
+
+    expect(calls("applications", "update")).toEqual([
+      [{ status: "Interview" }],
+    ]);
+
+    expect(calls("applications", "eq")).toEqual([
+      ["id", APPLICATION_ID],
+      ["job_id", JOB_ID],
+    ]);
+
+    expect(calls("applications", "select")).toEqual([
+      ["id"],
+    ]);
+
+    expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith(
+      `/recruiter/jobs/${JOB_ID}/applicants`,
+    );
+  });
+});
