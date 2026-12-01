@@ -232,4 +232,92 @@ describe("createBudgetedRecommendationProviders", () => {
     expect(mockAsk).not.toHaveBeenCalled();
     expect(mockComplete).not.toHaveBeenCalled();
   });
+
+  it("preserves the provider error when release also fails", async () => {
+    const providerError = new Error("Provider timeout");
+    mockAsk.mockRejectedValueOnce(providerError);
+
+    mockRpc.mockResolvedValueOnce({
+      data: TOKEN,
+      error: null,
+    });
+    mockRpc.mockRejectedValueOnce(new Error("Private release details"));
+
+    const providers = createBudgetedRecommendationProviders(USER_ID);
+
+    await expect(
+      providers.options.ask({}, {}),
+    ).rejects.toBe(providerError);
+
+    expect(mockRpc).toHaveBeenCalledWith(
+      "release_recommendation_provider_call",
+      { p_token: TOKEN },
+    );
+
+    expect(() => providers.assertAvailable()).toThrow(
+      "Recommendation provider budget is unavailable",
+    );
+
+    await expect(
+      providers.options.complete([]),
+    ).rejects.toThrow("Recommendation provider budget is unavailable");
+
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
+
+  it("blocks publication when release returns false", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: TOKEN,
+      error: null,
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: false,
+      error: null,
+    });
+
+    const providers = createBudgetedRecommendationProviders(USER_ID);
+
+    await expect(
+      providers.options.ask({}, {}),
+    ).rejects.toThrow("Unable to release recommendation provider capacity");
+
+    expect(() => providers.assertAvailable()).toThrow(
+      "Recommendation provider budget is unavailable",
+    );
+  });
+
+  it("reports cleanup failure when a successful provider call cannot release", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: TOKEN,
+      error: null,
+    });
+    mockRpc.mockRejectedValueOnce(new Error("Private release details"));
+
+    const providers = createBudgetedRecommendationProviders(USER_ID);
+
+    await expect(
+      providers.options.complete([]),
+    ).rejects.toThrow("Unable to release recommendation provider capacity");
+
+    expect(() => providers.assertAvailable()).toThrow(
+      "Recommendation provider budget is unavailable",
+    );
+  });
+
+  it("preserves an undefined rejection and still releases capacity", async () => {
+    mockAsk.mockRejectedValueOnce(undefined);
+
+    const providers = createBudgetedRecommendationProviders(USER_ID);
+
+    await expect(
+      providers.options.ask({}, {}),
+    ).rejects.toBeUndefined();
+
+    expect(mockRpc).toHaveBeenCalledWith(
+      "release_recommendation_provider_call",
+      { p_token: TOKEN },
+    );
+    expect(() => providers.assertAvailable()).not.toThrow();
+  });
 });

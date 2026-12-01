@@ -9,13 +9,15 @@ const PROVIDER_LEASE_SECONDS = 60;
 
 type Provider = "jev" | "groq";
 
+type ProviderOutcome<T> =
+  | { success: true; value: T }
+  | { success: false; error: unknown };
+
 export function createBudgetedRecommendationProviders(
   userId: string,
   options: BuildRecommendationsOptions = {},
 ) {
   let budgetUnavailable = false;
-
-  // Serialize Jev requests within this generation attempt.
   let jevQueue: Promise<void> = Promise.resolve();
 
   const baseAsk: AskJev = options.ask ?? askJevScores;
@@ -56,25 +58,46 @@ export function createBudgetedRecommendationProviders(
       throw new Error("Recommendation provider budget is unavailable");
     }
 
-    try {
-      return await call();
-    } finally {
-      try {
-        const { data, error } = await service.rpc(
-          "release_recommendation_provider_call",
-          { p_token: token },
-        );
+    // Capture either outcome so cleanup runs before returning or throwing.
+    // A separate success flag also preserves rejections such as undefined.
+    let outcome: ProviderOutcome<T>;
 
-        if (error || data !== true) {
-          throw new Error("Provider reservation release failed");
-        }
-      } catch {
-        budgetUnavailable = true;
-        throw new Error(
-          "Unable to release recommendation provider capacity",
-        );
-      }
+    try {
+      outcome = { success: true, value: await call() };
+    } catch (error) {
+      outcome = { success: false, error };
     }
+
+    let releaseFailed = false;
+
+    try {
+      const { data, error } = await service.rpc(
+        "release_recommendation_provider_call",
+        { p_token: token },
+      );
+
+      releaseFailed = Boolean(error) || data !== true;
+    } catch {
+      releaseFailed = true;
+    }
+
+    if (releaseFailed) {
+      // Provider helpers may catch errors and return fallback results.
+      // assertAvailable() must still prevent publication in this case.
+      budgetUnavailable = true;
+    }
+
+    if (!outcome.success) {
+      throw outcome.error;
+    }
+
+    if (releaseFailed) {
+      throw new Error(
+        "Unable to release recommendation provider capacity",
+      );
+    }
+
+    return outcome.value;
   }
 
   const ask: AskJev = (state, questions) => {
@@ -83,7 +106,6 @@ export function createBudgetedRecommendationProviders(
     );
 
     // Keep the queue usable after an ordinary provider failure.
-    // The original result still rejects for its caller.
     jevQueue = result.then(
       () => undefined,
       () => undefined,
