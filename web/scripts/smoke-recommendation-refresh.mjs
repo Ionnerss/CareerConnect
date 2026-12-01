@@ -308,32 +308,16 @@ try {
   assert.equal(initialSaved.run, null);
   assert.deepEqual(initialSaved.recommendations, []);
 
-  const queued = await request(
-    "/api/recommendations/refresh",
-    {
-      method: "POST",
-    },
-  );
-
-  expectHTTP(queued, 202, "Queue refresh");
-  assert.equal(queued.body?.success, true);
-  assert.equal(queued.body.status, "queued");
-
-  // Exercise the compatibility endpoint while the same work is pending.
-  const repeated = await request("/api/recommendations", {
-    method: "POST",
-  });
-
-  expectHTTP(repeated, 202, "Repeat refresh request");
-  assert.equal(repeated.body?.success, true);
-  assert.equal(repeated.body.status, "already_pending");
+  // Queue through the authenticated RPC to exercise scheduled processing.
+  assert.equal(checked(await seekerClient.rpc("request_recommendation_refresh"), "Queue refresh"), "queued");
+  assert.equal(checked(await seekerClient.rpc("request_recommendation_refresh"), "Join refresh"), "already_pending");
 
   const pendingStatus = await refreshStatus();
 
   assert.equal(pendingStatus.manual_pending, true);
   assert.equal(pendingStatus.background_enabled, false);
 
-  // POST acknowledges work without publishing synchronously.
+  // The queue RPC itself does not publish results.
   const beforeWorker = await savedRecommendations();
 
   assert.equal(
@@ -414,6 +398,16 @@ try {
     invokeWorker,
   });
 
+  // A manual request uses the same protected worker immediately, without
+  // requiring another scheduler invocation. Reset only the test user's cooldown.
+  checked(await admin.from("recommendation_refresh_state")
+    .update({ last_manual_refresh_at: "1970-01-01T00:00:00Z" })
+    .eq("user_id", userId), "Reset test cooldown");
+  const manual = await request("/api/recommendations/refresh", { method: "POST" });
+  expectHTTP(manual, 200, "Immediate manual refresh");
+  assert.equal(manual.body.status, "refreshed");
+  const repeated = await request("/api/recommendations", { method: "POST" });
+  expectHTTP(repeated, 429, "Compatibility endpoint cooldown");
   checksPassed = true;
 } catch (error) {
   process.exitCode = 1;

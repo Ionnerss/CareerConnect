@@ -1,3 +1,6 @@
+export const runtime = "nodejs";
+export const maxDuration = 240;
+
 import {
   BACKEND_ERROR,
   RECOMMENDATIONS_ERROR_STATUS,
@@ -15,11 +18,11 @@ const ERROR_STATUS = {
 
 export async function POST() {
   try {
-    const result = await requestRecommendationRefresh();
+    const result = await requestRecommendationRefresh({ immediate: true });
 
     if (result.success) {
       return Response.json(result, {
-        status: 202,
+        status: result.status === "refreshed" ? 200 : 202,
         headers: NO_STORE,
       });
     }

@@ -116,3 +116,10 @@ describe("POST /api/recommendations/refresh", () => {
     );
   });
 });
+it("returns 200 only after immediate processing completes", async () => {
+  mockRequestRefresh.mockResolvedValue({ success: true, status: "refreshed" });
+  const result = await POST();
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({ success: true, status: "refreshed" });
+  expect(mockRequestRefresh).toHaveBeenCalledWith({ immediate: true });
+});

@@ -117,7 +117,7 @@ const refreshStatusResponseSchema =
 
 const refreshRequestSchema = z.object({
   success: z.literal(true),
-  status: z.enum(["queued", "already_pending"]),
+  status: z.enum(["queued", "already_pending", "refreshed"]),
 });
 
 const failureSchema = z.object({

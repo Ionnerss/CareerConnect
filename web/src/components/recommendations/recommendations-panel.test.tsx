@@ -598,9 +598,9 @@ describe("RecommendationsPanel", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Refresh pending",
+        name: "Refresh recommendations",
       }).hasAttribute("disabled"),
-    ).toBe(true);
+    ).toBe(false);
 
     savedBody = savedResults({
       recommendations: [recommendation(2)],
@@ -719,7 +719,7 @@ describe("RecommendationsPanel", () => {
       status: "queued" as const,
       processingEnabled: false,
       message:
-        "Refresh queued. Recommendation processing is currently paused.",
+        "Background refresh is paused. Use Refresh to try now.",
     },
     {
       status: "running" as const,

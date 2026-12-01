@@ -1,3 +1,4 @@
+import { processManualRecommendationRefresh } from "./manual-refresh";
 import { authorizeRecommendationAccess } from "./refresh-preferences";
 import {
   LOAD_FAILED_ERROR,
@@ -7,7 +8,7 @@ import {
 export type RefreshRequestResponse =
   | {
       success: true;
-      status: "queued" | "already_pending";
+      status: "queued" | "already_pending" | "refreshed";
     }
   | {
       success: false;
@@ -15,7 +16,9 @@ export type RefreshRequestResponse =
       error: string;
     };
 
-export async function requestRecommendationRefresh():
+export async function requestRecommendationRefresh(
+  options: { immediate?: boolean } = {},
+):
   Promise<RefreshRequestResponse> {
   const access = await authorizeRecommendationAccess();
 
@@ -36,10 +39,19 @@ export async function requestRecommendationRefresh():
   }
 
   if (data === "queued" || data === "already_pending") {
-    return {
-      success: true,
-      status: data,
-    };
+    if (options.immediate) {
+      try {
+        const status = await processManualRecommendationRefresh(access.userId);
+        return { success: true, status };
+      } catch {
+        return {
+          success: false,
+          code: "LOAD_FAILED",
+          error: LOAD_FAILED_ERROR,
+        };
+      }
+    }
+    return { success: true, status: data };
   }
 
   if (data === "rate_limited") {

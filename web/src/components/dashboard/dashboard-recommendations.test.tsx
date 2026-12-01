@@ -470,9 +470,9 @@ describe("DashboardRecommendations", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Refresh pending",
+        name: "Refresh matches",
       }).hasAttribute("disabled"),
-    ).toBe(true);
+    ).toBe(false);
 
     const posts = fetchMock.mock.calls.filter(
       ([, options]) => options?.method === "POST",
@@ -495,7 +495,7 @@ describe("DashboardRecommendations", () => {
 
     expect(
       screen.getByText(
-        "Refresh queued. Recommendation processing is currently paused.",
+        "Background refresh is paused. Use Refresh to try now.",
       ),
     ).toBeDefined();
 

@@ -154,7 +154,7 @@ describe("recommendation refresh client", () => {
     );
   });
 
-  it.each(["queued", "already_pending"] as const)(
+  it.each(["queued", "already_pending", "refreshed"] as const)(
     "handles a refresh response of %s",
     async (status) => {
       mockFetch.mockResolvedValue(

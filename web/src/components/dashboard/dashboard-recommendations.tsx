@@ -109,8 +109,8 @@ function refreshMessage(status: RefreshStatusResult): string | null {
     status.status === "running" ||
     status.status === "retry_wait";
 
-  if (pending && !status.processing_enabled) {
-    return "Refresh queued. Recommendation processing is currently paused.";
+  if (pending && status.status !== "running" && !status.processing_enabled) {
+    return "Background refresh is paused. Use Refresh to try now.";
   }
 
   switch (status.status) {

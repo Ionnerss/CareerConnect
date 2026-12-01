@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requestRecommendationRefresh } from "./refresh-request";
 
-const { mockAuthorize, mockRpc } = vi.hoisted(() => ({
+const { mockAuthorize, mockRpc, mockManual } = vi.hoisted(() => ({
+  mockManual: vi.fn(),
   mockAuthorize: vi.fn(),
   mockRpc: vi.fn(),
 }));
@@ -10,8 +11,11 @@ vi.mock("./refresh-preferences", () => ({
   authorizeRecommendationAccess: mockAuthorize,
 }));
 
+vi.mock("./manual-refresh", () => ({ processManualRecommendationRefresh: mockManual }));
+
 beforeEach(() => {
   vi.resetAllMocks();
+  mockManual.mockResolvedValue("refreshed");
 
   mockAuthorize.mockResolvedValue({
     success: true,
@@ -116,4 +120,28 @@ describe("requestRecommendationRefresh", () => {
       "request_recommendation_refresh",
     );
   });
+});
+it("immediately runs queued work for the session owner", async () => {
+  expect(await requestRecommendationRefresh({ immediate: true })).toEqual({ success: true, status: "refreshed" });
+  expect(mockManual).toHaveBeenCalledExactlyOnceWith("fe100000-0000-4000-8000-000000000001");
+});
+it("attempts existing pending work when it can be claimed", async () => {
+  mockRpc.mockResolvedValue({ data: "already_pending", error: null });
+  expect(await requestRecommendationRefresh({ immediate: true })).toEqual({ success: true, status: "refreshed" });
+});
+it("does not generate when the cooldown rejects the request", async () => {
+  mockRpc.mockResolvedValue({ data: "rate_limited", error: null });
+  await requestRecommendationRefresh({ immediate: true });
+  expect(mockManual).not.toHaveBeenCalled();
+});
+it("does not generate for an unauthorized caller", async () => {
+  mockAuthorize.mockResolvedValue({ success: false, code: "UNAUTHENTICATED", error: "Denied" });
+  await requestRecommendationRefresh({ immediate: true });
+  expect(mockManual).not.toHaveBeenCalled();
+});
+it("sanitizes immediate generation failure", async () => {
+  mockManual.mockRejectedValue(new Error("private"));
+  const result = await requestRecommendationRefresh({ immediate: true });
+  expect(result).toMatchObject({ success: false, code: "LOAD_FAILED" });
+  expect(JSON.stringify(result)).not.toContain("private");
 });

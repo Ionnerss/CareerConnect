@@ -83,7 +83,7 @@ export function useRecommendationResults() {
           }));
 
           if (
-            refreshStatus.processing_enabled &&
+            (refreshStatus.processing_enabled || refreshStatus.status === "running") &&
             isPending(refreshStatus)
           ) {
             timer.current = setTimeout(() => {
@@ -198,6 +198,7 @@ export function useRecommendationResults() {
           ...previous,
           refreshError: asRequestError(error),
         }));
+        await load(current.signal);
       }
     } finally {
       requesting.current = false;
@@ -213,7 +214,7 @@ export function useRecommendationResults() {
 
   return {
     ...state,
-    refreshPending: isPending(state.refreshStatus),
+    refreshPending: state.refreshStatus?.status === "running",
     reload,
     requestRefresh,
   };

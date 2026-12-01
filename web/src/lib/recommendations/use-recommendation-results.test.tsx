@@ -249,7 +249,7 @@ describe("useRecommendationResults", () => {
 
     await settle();
 
-    expect(result.current.refreshPending).toBe(true);
+    expect(result.current.refreshPending).toBe(false);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(
@@ -281,7 +281,7 @@ describe("useRecommendationResults", () => {
 
     await settle();
 
-    expect(result.current.refreshPending).toBe(true);
+    expect(result.current.refreshPending).toBe(false);
     expect(
       result.current.refreshStatus?.processing_enabled,
     ).toBe(false);
@@ -373,4 +373,25 @@ describe("useRecommendationResults", () => {
 
     expect(result.current.saved?.run?.id).toBe("new-run");
   });
+});
+it("refreshes immediately while automatic processing is disabled", async () => {
+  mockStatus.mockResolvedValue(status("idle", false));
+  mockSaved.mockResolvedValueOnce(saved("old")).mockResolvedValue(saved("new"));
+  mockEnqueue.mockResolvedValue({ success: true, status: "refreshed" });
+  const { result } = renderHook(() => useRecommendationResults());
+  await settle();
+  await act(async () => { await result.current.requestRefresh(); });
+  expect(mockEnqueue).toHaveBeenCalledOnce();
+  expect(result.current.saved?.run?.id).toBe("new");
+  expect(result.current.requesting).toBe(false);
+});
+it("polls an active manual run even when automatic processing is disabled", async () => {
+  vi.useFakeTimers();
+  mockStatus.mockResolvedValueOnce(status("running", false)).mockResolvedValue(status("idle", false));
+  const { result } = renderHook(() => useRecommendationResults());
+  await settle();
+  expect(result.current.refreshPending).toBe(true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(RECOMMENDATION_POLL_INTERVAL_MS); });
+  expect(mockStatus).toHaveBeenCalledTimes(2);
+  expect(result.current.refreshPending).toBe(false);
 });

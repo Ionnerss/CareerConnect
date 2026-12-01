@@ -1,3 +1,6 @@
+export const runtime = "nodejs";
+export const maxDuration = 240;
+
 import {
   BACKEND_ERROR,
   RECOMMENDATIONS_ERROR_STATUS,
@@ -44,10 +47,11 @@ export async function GET() {
 }
 
 /**
- * The previous generation endpoint now uses the same queue handler
+ * The compatibility endpoint uses the same immediate refresh handler
  * as POST /api/recommendations/refresh.
  *
- * The response acknowledges queued work. Saved results are read with GET.
+ * Completed work returns refreshed; an existing claim returns already_pending.
+ * Saved results are read with GET.
  */
 export async function POST() {
   return queueRecommendationRefresh();
