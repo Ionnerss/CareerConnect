@@ -431,4 +431,98 @@ describe("submitApplication", () => {
       reason: "database_error",
     });
   });
+    // --------------------------------------------------
+  // 7. Additional validation and security edge cases
+  // --------------------------------------------------
+  it.each([
+    ["undefined input", undefined],
+    ["string input", "invalid"],
+    ["array input", []],
+    ["numeric job ID", { jobId: 123, resumeId: RESUME_ID }],
+    ["numeric resume ID", { jobId: JOB_ID, resumeId: 123 }],
+    ["unexpected status field", { ...validInput, status: "Accepted" }],
+  ])("rejects %s before accessing Supabase", async (_scenario, input) => {
+    const result = await submitApplication(input);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "invalid_input",
+    });
+
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects submission when MFA verification is unavailable", async () => {
+    mocks.assurance.mockResolvedValue({
+      data: null,
+      error: { message: "MFA service unavailable" },
+    });
+
+    const result = await submitApplication(validInput);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "auth_unavailable",
+    });
+
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.applicationInsert).not.toHaveBeenCalled();
+  });
+
+  it("allows submission when MFA has already been verified", async () => {
+    mocks.assurance.mockResolvedValue({
+      data: {
+        currentLevel: "aal2",
+        nextLevel: "aal2",
+      },
+      error: null,
+    });
+
+    const result = await submitApplication(validInput);
+
+    expect(result).toEqual({
+      ok: true,
+      applicationId: APPLICATION_ID,
+    });
+
+    expect(mocks.applicationInsert).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a job with a missing status", async () => {
+    mocks.jobMaybeSingle.mockResolvedValue({
+      data: {
+        id: JOB_ID,
+        status: null,
+      },
+      error: null,
+    });
+
+    const result = await submitApplication(validInput);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "job_unavailable",
+    });
+
+    expect(mocks.resumeMaybeSingle).not.toHaveBeenCalled();
+    expect(mocks.applicationInsert).not.toHaveBeenCalled();
+  });
+
+  it("does not classify a constraint message with an incorrect error code as a duplicate", async () => {
+    mocks.applicationSingle.mockResolvedValue({
+      data: null,
+      error: {
+        code: "XX000",
+        message:
+          'Database error involving "applications_applicant_job_unique"',
+      },
+    });
+
+    const result = await submitApplication(validInput);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "database_error",
+    });
+  });
 });
