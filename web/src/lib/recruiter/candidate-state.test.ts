@@ -73,12 +73,11 @@ describe("buildCandidateState", () => {
     ],
   };
 
-  it("keeps skills, school, degree, company, role, dates and descriptions by default", () => {
+  it("keeps skills, degree, role, dates and descriptions by default, without company or school", () => {
     const state = buildCandidateState(input, { now: NOW });
 
     expect(state.skills).toEqual([{ name: "React", proficiency: "Advanced" }]);
     expect(state.education[0]).toEqual({
-      school: "Secret University",
       degree: "BEng",
       field_of_study: "Software Engineering",
       start: "2021-09",
@@ -86,7 +85,6 @@ describe("buildCandidateState", () => {
       description: "Focus on web systems",
     });
     expect(state.experience[0]).toEqual({
-      company: "Secret Corp",
       role: "Frontend Developer",
       start: "2024-10",
       end: null,
@@ -94,6 +92,13 @@ describe("buildCandidateState", () => {
       description: "Built dashboards in React",
     });
     expect(state.total_years_of_experience).toBe(2);
+  });
+
+  it("includes company and school names only when includeOrganizations is true", () => {
+    const state = buildCandidateState(input, { now: NOW, includeOrganizations: true });
+
+    expect(state.education[0]).toMatchObject({ school: "Secret University" });
+    expect(state.experience[0]).toMatchObject({ company: "Secret Corp" });
   });
 
   it("leaves out company and school names when includeOrganizations is false", () => {
@@ -144,7 +149,7 @@ describe("buildCandidateState", () => {
         education: [{ degree: "Diploma", start_date: "2020-01-01" }],
         experience: [{ job_role: "Intern", start_date: "2020-01-01", end_date: "2020-04-01" }],
       },
-      { now: NOW },
+      { now: NOW, includeOrganizations: true },
     );
 
     expect(state.education[0]).toMatchObject({ school: null, field_of_study: null, end: null, description: null });
