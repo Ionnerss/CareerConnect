@@ -29,6 +29,7 @@ CREATE TEMP TABLE provider_status_reset (
 INSERT INTO provider_status_reset
 VALUES (clock_timestamp() + interval '1 day');
 
+GRANT SELECT ON provider_status_reset TO authenticated;
 GRANT SELECT, INSERT ON provider_status_claim TO service_role;
 GRANT SELECT ON provider_status_reset TO service_role;
 
