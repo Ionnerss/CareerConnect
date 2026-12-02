@@ -1,5 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requestRecommendationRefresh } from "./refresh-request";
+import { RecommendationRefreshProblem } from "./refresh-problem";
+
+const STATUS = {
+  status: "idle",
+  stale: false,
+  background_enabled: false,
+  manual_pending: false,
+  attempt_count: 0,
+  max_attempts: 3,
+  next_attempt_at: null,
+  last_failure_code: null,
+  generated_at: null,
+  checked_at: null,
+  provider_failure_reason: null,
+  provider_retry_at: null,
+};
 
 const { mockAuthorize, mockRpc, mockManual } = vi.hoisted(() => ({
   mockManual: vi.fn(),
@@ -23,10 +39,13 @@ beforeEach(() => {
     client: { rpc: mockRpc },
   });
 
-  mockRpc.mockResolvedValue({
-    data: "queued",
+  mockRpc.mockImplementation(async (name: string) => ({
+    data:
+      name === "get_recommendation_refresh_status"
+        ? STATUS
+        : "queued",
     error: null,
-  });
+  }));
 });
 
 describe("requestRecommendationRefresh", () => {
@@ -126,7 +145,13 @@ it("immediately runs queued work for the session owner", async () => {
   expect(mockManual).toHaveBeenCalledExactlyOnceWith("fe100000-0000-4000-8000-000000000001");
 });
 it("attempts existing pending work when it can be claimed", async () => {
-  mockRpc.mockResolvedValue({ data: "already_pending", error: null });
+  mockRpc.mockImplementation(async (name: string) => ({
+    data:
+      name === "get_recommendation_refresh_status"
+        ? STATUS
+        : "already_pending",
+    error: null,
+  }));
   expect(await requestRecommendationRefresh({ immediate: true })).toEqual({ success: true, status: "refreshed" });
 });
 it("does not generate when the cooldown rejects the request", async () => {
@@ -144,4 +169,73 @@ it("sanitizes immediate generation failure", async () => {
   const result = await requestRecommendationRefresh({ immediate: true });
   expect(result).toMatchObject({ success: false, code: "LOAD_FAILED" });
   expect(JSON.stringify(result)).not.toContain("private");
+});
+it("returns a distinct daily-limit response from generation", async () => {
+  const resetAt = "2099-12-02T00:00:00+00:00";
+
+  mockManual.mockRejectedValueOnce(
+    new RecommendationRefreshProblem(
+      "DAILY_LIMIT_REACHED",
+      resetAt,
+    ),
+  );
+
+  expect(
+    await requestRecommendationRefresh({
+      immediate: true,
+    }),
+  ).toMatchObject({
+    success: false,
+    code: "DAILY_LIMIT_REACHED",
+    retry_at: resetAt,
+  });
+});
+
+it("returns the persisted daily denial without queueing or generating", async () => {
+  const resetAt = "2099-12-02T00:00:00+00:00";
+
+  mockRpc.mockResolvedValueOnce({
+    data: {
+      ...STATUS,
+      status: "retry_wait",
+      stale: true,
+      manual_pending: true,
+      last_failure_code: "generation_failed",
+      provider_failure_reason: "daily_limit_reached",
+      provider_retry_at: resetAt,
+      next_attempt_at: resetAt,
+    },
+    error: null,
+  });
+
+  expect(
+    await requestRecommendationRefresh({
+      immediate: true,
+    }),
+  ).toMatchObject({
+    success: false,
+    code: "DAILY_LIMIT_REACHED",
+    retry_at: resetAt,
+  });
+
+  expect(mockRpc).toHaveBeenCalledExactlyOnceWith(
+    "get_recommendation_refresh_status",
+  );
+  expect(mockManual).not.toHaveBeenCalled();
+});
+
+it("returns a distinct busy-service response", async () => {
+  mockManual.mockRejectedValueOnce(
+    new RecommendationRefreshProblem("PROVIDER_BUSY"),
+  );
+
+  expect(
+    await requestRecommendationRefresh({
+      immediate: true,
+    }),
+  ).toMatchObject({
+    success: false,
+    code: "PROVIDER_BUSY",
+    retry_at: null,
+  });
 });

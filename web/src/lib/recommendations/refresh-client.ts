@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { recommendationRefreshStatusSchema } from "./refresh-status";
+import {
+  isRefreshProblemCode,
+  refreshProblemMessage,
+} from "./refresh-problem";
 
 const serverErrorCodeSchema = z.enum([
   "UNAUTHENTICATED",
@@ -10,6 +14,9 @@ const serverErrorCodeSchema = z.enum([
   "LOAD_FAILED",
   "BACKEND_ERROR",
   "RATE_LIMITED",
+  "DAILY_LIMIT_REACHED",
+  "PROVIDER_BUSY",
+  "PROVIDER_UNAVAILABLE",
 ]);
 
 export type RecommendationRequestErrorCode =
@@ -31,14 +38,23 @@ const ERROR_MESSAGES: Record<
   RATE_LIMITED: "Please wait before requesting another refresh.",
   NETWORK: "Unable to reach the server. Check your connection.",
   INVALID_RESPONSE: "The server returned an unexpected response.",
+  DAILY_LIMIT_REACHED: "The daily recommendation limit has been reached. Try again after the daily reset.",
+  PROVIDER_BUSY: "The recommendation service is busy. Please try again shortly.",
+  PROVIDER_UNAVAILABLE: "The recommendation service is temporarily unavailable. Please try again later.",
 };
 
 export class RecommendationRequestError extends Error {
   constructor(
     readonly code: RecommendationRequestErrorCode,
     readonly retryAfterSeconds: number | null = null,
+    readonly retryAt: string | null = null,
   ) {
-    super(ERROR_MESSAGES[code]);
+    super(
+      isRefreshProblemCode(code)
+        ? refreshProblemMessage(code, retryAt)
+        : ERROR_MESSAGES[code],
+    );
+
     this.name = "RecommendationRequestError";
   }
 }
@@ -123,6 +139,10 @@ const refreshRequestSchema = z.object({
 const failureSchema = z.object({
   success: z.literal(false),
   code: serverErrorCodeSchema,
+  retry_at: z.iso
+    .datetime({ offset: true })
+    .nullable()
+    .optional(),
 });
 
 export type SavedRecommendationResults = z.infer<
@@ -187,8 +207,13 @@ async function requestValidated<T extends z.ZodType>(
         : null;
 
     throw new RecommendationRequestError(
-      failure.success ? failure.data.code : "BACKEND_ERROR",
+      failure.success
+        ? failure.data.code
+        : "BACKEND_ERROR",
       response.status === 429 ? retryAfter : null,
+      failure.success
+        ? failure.data.retry_at ?? null
+        : null,
     );
   }
 

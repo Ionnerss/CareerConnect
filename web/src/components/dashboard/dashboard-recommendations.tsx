@@ -14,6 +14,10 @@ import type {
   SavedRecommendationResults,
 } from "@/lib/recommendations/refresh-client";
 import { useRecommendationResults } from "@/lib/recommendations/use-recommendation-results";
+import {
+  persistedRefreshProblem,
+  refreshProblemMessage,
+} from "@/lib/recommendations/refresh-problem";
 
 export const DASHBOARD_RECOMMENDATION_LIMIT = 5;
 
@@ -104,6 +108,15 @@ function SavedTime({
 }
 
 function refreshMessage(status: RefreshStatusResult): string | null {
+  const problem = persistedRefreshProblem(status);
+
+  if (problem) {
+    return refreshProblemMessage(
+      problem.code,
+      problem.retryAt,
+    );
+  }
+
   const pending =
     status.status === "queued" ||
     status.status === "running" ||
@@ -394,7 +407,7 @@ export default function DashboardRecommendations() {
               onClick={() => void reload()}
               className={`${TEXT_LINK} disabled:cursor-not-allowed disabled:opacity-60`}
             >
-              Check status
+              {loading ? "Checking…" : "Check for updates"}
             </button>
           </div>
         )}

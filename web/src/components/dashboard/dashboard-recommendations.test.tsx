@@ -507,7 +507,7 @@ describe("DashboardRecommendations", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Check status",
+        name: "Check for updates"
       }).hasAttribute("disabled"),
     ).toBe(false);
   });
@@ -588,7 +588,7 @@ describe("DashboardRecommendations", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Check status",
+        name: "Check for updates"
       }),
     );
 

@@ -18,6 +18,10 @@ import type {
   SavedRecommendation,
 } from "@/lib/recommendations/refresh-client";
 import { useRecommendationResults } from "@/lib/recommendations/use-recommendation-results";
+import {
+  persistedRefreshProblem,
+  refreshProblemMessage,
+} from "@/lib/recommendations/refresh-problem";
 
 export { matchLabel };
 
@@ -125,6 +129,15 @@ function SavedTime({
 }
 
 function refreshMessage(status: RefreshStatusResult): string | null {
+  const problem = persistedRefreshProblem(status);
+
+  if (problem) {
+    return refreshProblemMessage(
+      problem.code,
+      problem.retryAt,
+    );
+  }
+
   const pending =
     status.status === "queued" ||
     status.status === "running" ||
@@ -442,7 +455,7 @@ export default function RecommendationsPanel() {
                   onClick={() => void reload()}
                   className={SECONDARY_BUTTON}
                 >
-                  Check status
+                  {loading ? "Checking…" : "Check for updates"}
                 </button>
               </div>
             )}

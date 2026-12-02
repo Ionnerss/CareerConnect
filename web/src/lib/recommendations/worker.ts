@@ -12,7 +12,11 @@ import { reuseRecommendationRun } from "./result-cache";
 import { SUMMARY_COUNT } from "./summaries";
 import { getWorkerRecommendationInputs } from "./worker-inputs";
 import { failRecommendationRefresh } from "./worker-retry";
-import { createBudgetedRecommendationProviders } from "./provider-budget";
+import {
+  createBudgetedRecommendationProviders,
+  RecommendationProviderError,
+} from "./provider-budget";
+import type { ProviderRefreshFailure } from "./worker-retry";
 
 export type RecommendationWorkerResult =
   | {
@@ -31,6 +35,7 @@ export type RecommendationWorkerResult =
       run_id: string;
       code: "GENERATION_FAILED" | "PUBLICATION_FAILED";
       cleanup_failed: boolean;
+      provider_failure?: ProviderRefreshFailure;
     };
 
 export async function processRecommendationClaim(
@@ -121,11 +126,41 @@ export async function processRecommendationClaim(
     );
 
     return { success: true, run_id: runId };
-  } catch {
+  } catch (error) {
     let cleanupFailed = false;
 
+    const providerFailure: ProviderRefreshFailure | undefined =
+      failureCode === "generation_failed" &&
+      error instanceof RecommendationProviderError
+        ? error.reason === "daily_limit_reached"
+          ? error.retryAt === null
+            ? {
+                reason: "reservation_unavailable",
+                retryAt: null,
+              }
+            : {
+                reason: "daily_limit_reached",
+                retryAt: error.retryAt,
+              }
+          : {
+              reason: error.reason,
+              retryAt: null,
+            }
+        : undefined;
+
     try {
-      await failRecommendationRefresh(claimToken, failureCode);
+      if (providerFailure) {
+        await failRecommendationRefresh(
+          claimToken,
+          failureCode,
+          providerFailure,
+        );
+      } else {
+        await failRecommendationRefresh(
+          claimToken,
+          failureCode,
+        );
+      }
     } catch {
       cleanupFailed = true;
     }
@@ -138,6 +173,9 @@ export async function processRecommendationClaim(
           ? "GENERATION_FAILED"
           : "PUBLICATION_FAILED",
       cleanup_failed: cleanupFailed,
+      ...(providerFailure
+        ? { provider_failure: providerFailure }
+        : {}),
     };
   }
 }
