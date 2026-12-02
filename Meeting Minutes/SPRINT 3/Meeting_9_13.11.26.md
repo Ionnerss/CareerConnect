@@ -66,11 +66,11 @@
 
 ## 5. Action Items
 
-- [ ] Review and merge the remaining open pull requests.
-- [ ] Complete the deadline reminders (#250).
-- [ ] Review and merge the recommendation storage migration (#198).
-- [ ] Run and close the acceptance tests #252, #263, #274 and #275 on `dev`.
-- [ ] Complete the individual AI logs, contribution logs and the Sprint 3 report before November 16.
+- Review and merge the remaining open pull requests.
+- Complete the deadline reminders (#250).
+- Review and merge the recommendation storage migration (#198).
+- Run and close the acceptance tests #252, #263, #274 and #275 on `dev`.
+- Complete the individual AI logs, contribution logs and the Sprint 3 report before November 16.
 
 ## 6. Meeting Outcome
 
