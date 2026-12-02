@@ -51,10 +51,10 @@ Error codes and HTTP status: `UNAUTHENTICATED` 401, `MFA_REQUIRED` 403, `NOT_JOB
 
 ## Cost and quotas
 
-- Each POST (page load, Refresh, or the dashboard button) makes about **10 Jev calls + 1 Groq call**.
+- Each fresh run makes about **10 Jev calls + 1 Groq call**. If the inputs have not changed since the last run, the saved result is reused instead of calling the AI again.
 - Jev is paid from the AI Gateway credit of the key owner. Keep a budget set on the key.
 - Groq runs on the free tier. Its rate limits were not tested under load.
-- There is **no rate limit and no cache** for POST yet. Avoid repeated Refresh clicks in demos. Background refresh and caching are planned in #201 (Sprint 4).
+- Daily limits cap the cost: Jev 300 calls a day in total and 30 per seeker, Groq 100 a day and 5 per seeker (provider policies from #383). A refresh that hits a limit does not call the AI, and the last saved results stay on screen.
 
 ## Privacy: what leaves the app
 
