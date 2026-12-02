@@ -90,8 +90,8 @@ Manual job search and applying never depend on this feature.
 
 ## Known limits
 
-- Results are generated on demand. Reusing earlier ratings, scheduled refresh and cleanup of old runs are not implemented yet.
-- No per-user rate limit on POST.
+- Background refresh (#201) runs every 30 minutes only when it is switched on, and it stays off until it is verified on the hosted app. Manual refresh works without it. Cleanup of old runs is not implemented yet.
+- If a provider fails, the seeker keeps the last successful results until the next refresh succeeds.
 - Ratings depend on how complete the profile and the posting are. Sparse postings produce low confidence.
 
 ## Ownership
