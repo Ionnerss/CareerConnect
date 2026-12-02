@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -653,6 +652,7 @@ function ClearConfirmation({
   saving: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -674,14 +674,28 @@ function ClearConfirmation({
     };
   }, []);
 
+  useEffect(() => {
+    const backdrop = backdropRef.current;
+
+    if (!backdrop) return;
+
+    function handleBackdropMouseDown(event: MouseEvent) {
+      if (event.target === backdrop && !saving) {
+        onCancel();
+      }
+    }
+
+    backdrop.addEventListener("mousedown", handleBackdropMouseDown);
+
+    return () => {
+      backdrop.removeEventListener("mousedown", handleBackdropMouseDown);
+    };
+  }, [onCancel, saving]);
+
   return (
     <div
+      ref={backdropRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1726]/60 p-4 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) {
-          onCancel();
-        }
-      }}
     >
       <dialog
         ref={dialogRef}
