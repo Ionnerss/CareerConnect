@@ -527,7 +527,7 @@ describe("RecommendationsPanel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Check status",
+        name: "Check for updates"
       }),
     );
 
@@ -609,7 +609,7 @@ describe("RecommendationsPanel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Check status",
+        name: "Check for updates"
       }),
     );
 
@@ -704,7 +704,7 @@ describe("RecommendationsPanel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Check status",
+        name: "Check for updates"
       }),
     );
 

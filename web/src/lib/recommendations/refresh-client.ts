@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { recommendationRefreshStatusSchema } from "./refresh-status";
+import {
+  isRefreshProblemCode,
+  refreshProblemMessage,
+  type RefreshProblemCode,
+} from "./refresh-problem";
 
 const serverErrorCodeSchema = z.enum([
   "UNAUTHENTICATED",
@@ -10,6 +15,9 @@ const serverErrorCodeSchema = z.enum([
   "LOAD_FAILED",
   "BACKEND_ERROR",
   "RATE_LIMITED",
+  "DAILY_LIMIT_REACHED",
+  "PROVIDER_BUSY",
+  "PROVIDER_UNAVAILABLE",
 ]);
 
 export type RecommendationRequestErrorCode =
@@ -18,7 +26,7 @@ export type RecommendationRequestErrorCode =
   | "INVALID_RESPONSE";
 
 const ERROR_MESSAGES: Record<
-  RecommendationRequestErrorCode,
+  Exclude<RecommendationRequestErrorCode, RefreshProblemCode>,
   string
 > = {
   UNAUTHENTICATED: "Sign in to view your recommendations.",
@@ -37,8 +45,14 @@ export class RecommendationRequestError extends Error {
   constructor(
     readonly code: RecommendationRequestErrorCode,
     readonly retryAfterSeconds: number | null = null,
+    readonly retryAt: string | null = null,
   ) {
-    super(ERROR_MESSAGES[code]);
+    super(
+      isRefreshProblemCode(code)
+        ? refreshProblemMessage(code, retryAt)
+        : ERROR_MESSAGES[code],
+    );
+
     this.name = "RecommendationRequestError";
   }
 }
@@ -123,6 +137,10 @@ const refreshRequestSchema = z.object({
 const failureSchema = z.object({
   success: z.literal(false),
   code: serverErrorCodeSchema,
+  retry_at: z.iso
+    .datetime({ offset: true })
+    .nullable()
+    .optional(),
 });
 
 export type SavedRecommendationResults = z.infer<
@@ -187,8 +205,13 @@ async function requestValidated<T extends z.ZodType>(
         : null;
 
     throw new RecommendationRequestError(
-      failure.success ? failure.data.code : "BACKEND_ERROR",
+      failure.success
+        ? failure.data.code
+        : "BACKEND_ERROR",
       response.status === 429 ? retryAfter : null,
+      failure.success
+        ? failure.data.retry_at ?? null
+        : null,
     );
   }
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSeekerState } from "./seeker-state";
 import { shortlistJobs } from "./job-shortlist";
 import { processRecommendationClaim } from "./worker";
+import { RecommendationProviderError } from "./provider-budget";
 
 const {
   mockInputs,
@@ -29,9 +30,16 @@ const { mockBudgetedProviders, mockAssertBudget } = vi.hoisted(
   }),
 );
 
-vi.mock("./provider-budget", () => ({
-  createBudgetedRecommendationProviders: mockBudgetedProviders,
-}));
+vi.mock("./provider-budget", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./provider-budget")>();
+
+  return {
+    ...actual,
+    createBudgetedRecommendationProviders:
+      mockBudgetedProviders,
+  };
+});
 
 vi.mock("./cache-fingerprint", () => ({
   createRecommendationFingerprint: mockFingerprint,
@@ -408,5 +416,101 @@ describe("processRecommendationClaim", () => {
       TOKEN,
       "generation_failed",
     );
+  });
+
+  it("persists daily exhaustion when fallback output reaches the publication guard", async () => {
+    const resetAt = "2026-12-02T00:00:00+00:00";
+
+    mockAssertBudget.mockImplementation(() => {
+      throw new RecommendationProviderError(
+        "daily_limit_reached",
+        resetAt,
+      );
+    });
+
+    expect(await processRecommendationClaim(TOKEN)).toEqual({
+      success: false,
+      run_id: RUN_ID,
+      code: "GENERATION_FAILED",
+      cleanup_failed: false,
+      provider_failure: {
+        reason: "daily_limit_reached",
+        retryAt: resetAt,
+      },
+    });
+
+    expect(mockPublish).not.toHaveBeenCalled();
+
+    expect(mockFail).toHaveBeenCalledExactlyOnceWith(
+      TOKEN,
+      "generation_failed",
+      {
+        reason: "daily_limit_reached",
+        retryAt: resetAt,
+      },
+    );
+  });
+
+  it("persists a provider denial thrown directly by generation", async () => {
+    mockBuild.mockRejectedValueOnce(
+      new RecommendationProviderError("capacity_busy"),
+    );
+
+    await processRecommendationClaim(TOKEN);
+
+    expect(mockPublish).not.toHaveBeenCalled();
+
+    expect(mockFail).toHaveBeenCalledExactlyOnceWith(
+      TOKEN,
+      "generation_failed",
+      {
+        reason: "capacity_busy",
+        retryAt: null,
+      },
+    );
+  });
+
+  it("keeps infrastructure failure distinct from daily exhaustion", async () => {
+    mockAssertBudget.mockImplementation(() => {
+      throw new RecommendationProviderError(
+        "reservation_unavailable",
+      );
+    });
+
+    await processRecommendationClaim(TOKEN);
+
+    expect(mockFail).toHaveBeenCalledExactlyOnceWith(
+      TOKEN,
+      "generation_failed",
+      {
+        reason: "reservation_unavailable",
+        retryAt: null,
+      },
+    );
+
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it("reports cleanup failure when provider metadata cannot be persisted", async () => {
+    mockAssertBudget.mockImplementation(() => {
+      throw new RecommendationProviderError("capacity_busy");
+    });
+
+    mockFail.mockRejectedValueOnce(
+      new Error("Private database details"),
+    );
+
+    expect(await processRecommendationClaim(TOKEN)).toEqual({
+      success: false,
+      run_id: RUN_ID,
+      code: "GENERATION_FAILED",
+      cleanup_failed: true,
+      provider_failure: {
+        reason: "capacity_busy",
+        retryAt: null,
+      },
+    });
+
+    expect(mockPublish).not.toHaveBeenCalled();
   });
 });

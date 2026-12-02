@@ -183,4 +183,126 @@ describe("failRecommendationRefresh", () => {
       "Unable to record recommendation refresh failure",
     );
   });
+
+  it("records daily exhaustion with its reset timestamp", async () => {
+    const resetAt = "2026-12-02T00:00:00+00:00";
+
+    await expect(
+      failRecommendationRefresh(
+        TOKEN,
+        "generation_failed",
+        {
+          reason: "daily_limit_reached",
+          retryAt: resetAt,
+        },
+      ),
+    ).resolves.toBe(true);
+
+    expect(mockRpc).toHaveBeenCalledExactlyOnceWith(
+      "fail_recommendation_refresh_provider",
+      {
+        p_claim_token: TOKEN,
+        p_provider_failure_reason: "daily_limit_reached",
+        p_provider_retry_at: resetAt,
+        p_retry_seconds: 60,
+      },
+    );
+  });
+
+  it.each([
+    "capacity_busy",
+    "provider_disabled",
+    "ineligible_user",
+    "reservation_unavailable",
+    "release_failed",
+  ] as const)(
+    "records %s without inventing a reset time",
+    async (reason) => {
+      await failRecommendationRefresh(
+        TOKEN,
+        "generation_failed",
+        { reason, retryAt: null },
+      );
+
+      expect(mockRpc).toHaveBeenCalledExactlyOnceWith(
+        "fail_recommendation_refresh_provider",
+        {
+          p_claim_token: TOKEN,
+          p_provider_failure_reason: reason,
+          p_provider_retry_at: null,
+          p_retry_seconds: 60,
+        },
+      );
+    },
+  );
+
+  it("rejects malformed daily reset timestamps before opening a client", async () => {
+    await expect(
+      failRecommendationRefresh(
+        TOKEN,
+        "generation_failed",
+        {
+          reason: "daily_limit_reached",
+          retryAt: "not-a-timestamp",
+        },
+      ),
+    ).rejects.toThrow();
+
+    expect(mockCreateServiceClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects provider metadata attached to a publication failure", async () => {
+    await expect(
+      failRecommendationRefresh(
+        TOKEN,
+        "publication_failed",
+        {
+          reason: "capacity_busy",
+          retryAt: null,
+        },
+      ),
+    ).rejects.toThrow(
+      "Provider failure details require a generation failure",
+    );
+
+    expect(mockCreateServiceClient).not.toHaveBeenCalled();
+  });
+
+  it("returns false when provider failure recording loses ownership", async () => {
+    mockRpc.mockResolvedValue({
+      data: false,
+      error: null,
+    });
+
+    await expect(
+      failRecommendationRefresh(
+        TOKEN,
+        "generation_failed",
+        {
+          reason: "capacity_busy",
+          retryAt: null,
+        },
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it("rejects provider failure recording errors", async () => {
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: { message: "Private database details" },
+    });
+
+    await expect(
+      failRecommendationRefresh(
+        TOKEN,
+        "generation_failed",
+        {
+          reason: "capacity_busy",
+          retryAt: null,
+        },
+      ),
+    ).rejects.toThrow(
+      "Unable to record recommendation refresh failure",
+    );
+  });
 });

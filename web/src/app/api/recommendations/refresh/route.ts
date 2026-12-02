@@ -14,6 +14,9 @@ const NO_STORE = {
 const ERROR_STATUS = {
   ...RECOMMENDATIONS_ERROR_STATUS,
   RATE_LIMITED: 429,
+  DAILY_LIMIT_REACHED: 429,
+  PROVIDER_BUSY: 503,
+  PROVIDER_UNAVAILABLE: 503,
 };
 
 export async function POST() {
@@ -27,12 +30,27 @@ export async function POST() {
       });
     }
 
+    const retryAfter =
+      result.code === "RATE_LIMITED"
+        ? 60
+        : result.code === "DAILY_LIMIT_REACHED" &&
+            result.retry_at
+          ? Math.max(
+              1,
+              Math.ceil(
+                (Date.parse(result.retry_at) - Date.now()) /
+                  1000,
+              ),
+            )
+          : null;
+
     return Response.json(result, {
       status: ERROR_STATUS[result.code],
       headers: {
         ...NO_STORE,
-        ...(result.code === "RATE_LIMITED"
-          ? { "Retry-After": "60" }
+        ...(retryAfter !== null &&
+        Number.isFinite(retryAfter)
+          ? { "Retry-After": String(retryAfter) }
           : {}),
       },
     });
