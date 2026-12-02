@@ -177,11 +177,15 @@ async function visibleResumeIds(supabase) {
 
   if (error) throw error;
 
-  return data.map((x) => x.id).sort();
+  return data.map((x) => x.id).sort((a, b) => a.localeCompare(b));
 }
 
 function expectIds(ids, expected, why) {
-  assert.deepEqual(ids, [...expected].sort(), why);
+  assert.deepEqual(
+    ids,
+    [...expected].sort((a, b) => a.localeCompare(b)),
+    why,
+  );
   console.log(`PASS: ${why}`);
 }
 

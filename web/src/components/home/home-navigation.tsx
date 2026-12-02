@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import styles from "./home.module.css";
 
@@ -13,17 +13,23 @@ export default function HomeNavigation() {
     setMenuOpen(false);
   }
 
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [menuOpen]);
+
   return (
-    <header
-      className={styles.header}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && menuOpen) {
-          event.preventDefault();
-          closeMenu();
-          menuButtonRef.current?.focus();
-        }
-      }}
-    >
+    <header className={styles.header}>
       <div className={styles.navigation}>
         <Link href="/" className={styles.brand} aria-label="CareerConnect home">
           <span className={styles.brandMark} aria-hidden="true">
