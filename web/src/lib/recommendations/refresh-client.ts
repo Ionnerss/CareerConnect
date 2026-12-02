@@ -3,6 +3,7 @@ import { recommendationRefreshStatusSchema } from "./refresh-status";
 import {
   isRefreshProblemCode,
   refreshProblemMessage,
+  type RefreshProblemCode,
 } from "./refresh-problem";
 
 const serverErrorCodeSchema = z.enum([
@@ -25,7 +26,7 @@ export type RecommendationRequestErrorCode =
   | "INVALID_RESPONSE";
 
 const ERROR_MESSAGES: Record<
-  RecommendationRequestErrorCode,
+  Exclude<RecommendationRequestErrorCode, RefreshProblemCode>,
   string
 > = {
   UNAUTHENTICATED: "Sign in to view your recommendations.",
@@ -38,9 +39,6 @@ const ERROR_MESSAGES: Record<
   RATE_LIMITED: "Please wait before requesting another refresh.",
   NETWORK: "Unable to reach the server. Check your connection.",
   INVALID_RESPONSE: "The server returned an unexpected response.",
-  DAILY_LIMIT_REACHED: "The daily recommendation limit has been reached. Try again after the daily reset.",
-  PROVIDER_BUSY: "The recommendation service is busy. Please try again shortly.",
-  PROVIDER_UNAVAILABLE: "The recommendation service is temporarily unavailable. Please try again later.",
 };
 
 export class RecommendationRequestError extends Error {
