@@ -290,22 +290,22 @@ describe("compareJobCandidates - comparison", () => {
     for (const secret of ["Alice", "Bob", "alice@example.com", "bob@example.com"]) {
       expect(sent).not.toContain(secret);
     }
-    // Company and school names are included by default.
-    expect(sent).toContain("Acme Corp");
-    expect(sent).toContain("Concordia University");
+    // Company and school names are left out by default.
+    expect(sent).not.toContain("Acme Corp");
+    expect(sent).not.toContain("Concordia University");
+    expect(sent).toContain("Frontend Developer");
   });
 
-  it("can leave company and school names out for blind screening", async () => {
+  it("sends company and school names only when the caller opts in", async () => {
     signedInAs("recruiter");
     queueComparisonData();
     const ask = fakeAsk();
 
-    await compareJobCandidates(JOB_ID, { includeOrganizations: false }, { ask, now: NOW });
+    await compareJobCandidates(JOB_ID, { includeOrganizations: true }, { ask, now: NOW });
 
     const sent = JSON.stringify(ask.mock.calls);
-    expect(sent).not.toContain("Acme Corp");
-    expect(sent).not.toContain("Concordia University");
-    expect(sent).toContain("Frontend Developer");
+    expect(sent).toContain("Acme Corp");
+    expect(sent).toContain("Concordia University");
   });
 
   it("flags low-confidence candidates for human review", async () => {
