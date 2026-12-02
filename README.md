@@ -38,7 +38,7 @@ CareerConnect will use **Next.js**, **TypeScript**, and **PostgreSQL through Sup
 | Continuous integration            | GitHub Actions              | Automate builds, tests, and code checks.                                    |
 | Package management                | npm                         | Manage dependencies and run project scripts.                                |
 
-**AI integration:** An external AI API will support the required generative AI functionality. The provider and model are still to be selected.
+**AI integration:** Two external AI providers power the AI features: Jev (TypeSafe AI, through the Vercel AI Gateway) scores candidates and job fit, and Groq (`openai/gpt-oss-20b`) writes the recommendation summaries.
 
 ## Git Workflow (Branches, User-Stories and Tasks)
 
