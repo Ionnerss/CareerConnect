@@ -264,7 +264,7 @@ export async function saveJobRequirements(
 
 const compareOptionsSchema = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_COMPARE_LIMIT).default(DEFAULT_COMPARE_LIMIT),
-  includeOrganizations: z.boolean().default(true),
+  includeOrganizations: z.boolean().default(false),
   /** Ignore stored results and ask the model again. */
   refresh: z.boolean().default(false),
 });

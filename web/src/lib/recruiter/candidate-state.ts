@@ -1,9 +1,9 @@
 // Builds the data about one applicant that is sent to the AI model.
 //
 // PRIVACY: this is the only place that decides what leaves our system. It never includes
-// the applicant's own name or contact email. Company and school names are included by
-// default (recruiters look at them), but can be switched off with
-// `includeOrganizations: false` (for example for blind screening).
+// the applicant's own name or contact email. Company and school names are left out by
+// default (team decision: less bias from prestige). Code can opt in with
+// `includeOrganizations: true`; the recruiter UI never does.
 // Years of experience are calculated here in code, not left to the model.
 
 export type SkillRow = { name: string; proficiency: string };
@@ -96,7 +96,7 @@ export function totalYearsOfExperience(rows: ExperienceRow[], now: Date = new Da
 }
 
 export type BuildCandidateStateOptions = {
-  /** Include company and school names. Defaults to true. */
+  /** Include company and school names. Defaults to false. */
   includeOrganizations?: boolean;
   /** Reference date for roles that have no end date. Defaults to today. */
   now?: Date;
@@ -107,7 +107,7 @@ export function buildCandidateState(
   options: BuildCandidateStateOptions = {},
 ): CandidateState {
   const now = options.now ?? new Date();
-  const includeOrganizations = options.includeOrganizations ?? true;
+  const includeOrganizations = options.includeOrganizations ?? false;
 
   return {
     skills: input.skills.map((skill) => ({ name: skill.name, proficiency: skill.proficiency })),
