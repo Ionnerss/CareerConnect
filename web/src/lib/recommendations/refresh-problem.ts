@@ -88,6 +88,15 @@ export function persistedRefreshProblem(
   return providerRefreshProblem(reason, retryAt);
 }
 
+export function persistedRefreshMessage(
+  status: RecommendationRefreshStatus,
+): string | null {
+  const problem = persistedRefreshProblem(status);
+  return problem
+    ? refreshProblemMessage(problem.code, problem.retryAt)
+    : null;
+}
+
 export function refreshProblemMessage(
   code: RefreshProblemCode,
   retryAt: string | null,
