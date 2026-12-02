@@ -45,9 +45,9 @@ What happens when a key is missing:
 
 ## API
 
-`POST /api/recommendations` builds a fresh set (this is the call that costs money). It is a POST so that link prefetching or crawlers cannot trigger it. `GET /api/recommendations` reads the latest saved run without calling the AI. Responses are `Cache-Control: private, no-store`.
+`GET /api/recommendations` reads the latest saved run without calling the AI. `POST /api/recommendations/refresh` (and `POST /api/recommendations`, kept for compatibility) asks for a fresh run and starts it straight away: 200 `refreshed` when it finished, 202 `already_pending` when another run is already in progress. These are POST requests so that link prefetching or crawlers cannot trigger them. `GET /api/recommendations/status` reports the refresh state, and `GET`/`PUT /api/recommendations/preferences` read and change the background-refresh setting of the seeker. Responses are `Cache-Control: private, no-store`.
 
-Error codes and HTTP status: `UNAUTHENTICATED` 401, `MFA_REQUIRED` 403, `NOT_JOB_SEEKER` 403, `AUTH_UNAVAILABLE` 503, `AI_NOT_CONFIGURED` 503, `LOAD_FAILED` 500, `BACKEND_ERROR` 500.
+Error codes and HTTP status: `UNAUTHENTICATED` 401, `MFA_REQUIRED` 403, `NOT_JOB_SEEKER` 403, `AUTH_UNAVAILABLE` 503, `AI_NOT_CONFIGURED` 503, `RATE_LIMITED` 429 (refresh only), `LOAD_FAILED` 500, `BACKEND_ERROR` 500.
 
 ## Cost and quotas
 
