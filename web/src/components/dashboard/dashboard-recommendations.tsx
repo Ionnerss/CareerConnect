@@ -14,10 +14,7 @@ import type {
   SavedRecommendationResults,
 } from "@/lib/recommendations/refresh-client";
 import { useRecommendationResults } from "@/lib/recommendations/use-recommendation-results";
-import {
-  persistedRefreshProblem,
-  refreshProblemMessage,
-} from "@/lib/recommendations/refresh-problem";
+import { persistedRefreshMessage } from "@/lib/recommendations/refresh-problem";
 
 export const DASHBOARD_RECOMMENDATION_LIMIT = 5;
 
@@ -108,14 +105,8 @@ function SavedTime({
 }
 
 function refreshMessage(status: RefreshStatusResult): string | null {
-  const problem = persistedRefreshProblem(status);
-
-  if (problem) {
-    return refreshProblemMessage(
-      problem.code,
-      problem.retryAt,
-    );
-  }
+  const problemMessage = persistedRefreshMessage(status);
+  if (problemMessage) return problemMessage;
 
   const pending =
     status.status === "queued" ||
