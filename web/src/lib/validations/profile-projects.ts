@@ -15,7 +15,7 @@ export const profileProjectLinkSchema = z.object({
         .url()
         .refine(
             (value) =>
-                /^https?:\/\/[^/\s]+([/?#][^\s]*)?$/i.test(value),
+                /^https?:\/\/[^/\s]+(?:\/[^\s]*)?$/i.test(value),
             "Use a valid HTTP or HTTPS URL.",
         ),
 });
