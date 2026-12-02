@@ -93,7 +93,7 @@ Sent to the providers: skills, education, experience, years of experience, locat
 - Ratings depend on how complete the profile and the posting are. Sparse data produces low confidence, not a confident wrong answer.
 - Summaries can still be generic. They are limited to plain text and 400 characters and sit next to the factual reasons.
 - Groq runs on a free tier with request and token limits. A failed summary degrades to the code-written reasons.
-- There is no per-user rate limit on generating recommendations. Each run costs about 10 Jev calls and 1 Groq call.
+- Each recommendation run costs about 10 Jev calls and 1 Groq call. Daily limits cap this: Jev 300 calls a day in total and 30 per seeker, Groq 100 a day and 5 per seeker.
 - The unit tests use stubbed providers. They prove how the app behaves for each kind of model output, not how good the live models are. Live runs are recorded below.
 
 ## 4. Live validation record
