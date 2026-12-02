@@ -23,6 +23,21 @@ export const recommendationRefreshStatusSchema = z.object({
       "load_failed",
     ])
     .nullable(),
+    provider_failure_reason: z
+    .enum([
+      "daily_limit_reached",
+      "capacity_busy",
+      "provider_disabled",
+      "ineligible_user",
+      "reservation_unavailable",
+      "release_failed",
+    ])
+    .nullable()
+    .optional(),
+  provider_retry_at: z.iso
+    .datetime({ offset: true })
+    .nullable()
+    .optional(),
   generated_at: z.string().nullable(),
   checked_at: z.string().nullable(),
 });

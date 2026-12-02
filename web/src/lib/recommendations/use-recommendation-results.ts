@@ -9,6 +9,7 @@ import {
   type RefreshStatusResult,
   type SavedRecommendationResults,
 } from "./refresh-client";
+import { persistedRefreshProblem } from "./refresh-problem";
 
 export const RECOMMENDATION_POLL_INTERVAL_MS = 5000;
 
@@ -74,13 +75,32 @@ export function useRecommendationResults() {
             return;
           }
 
-          setState((previous) => ({
-            ...previous,
-            saved,
-            refreshStatus,
-            loading: false,
-            loadError: null,
-          }));
+          setState((previous) => {
+            const problem =
+              persistedRefreshProblem(refreshStatus);
+
+            const previousProviderError =
+              previous.refreshError?.code ===
+                "DAILY_LIMIT_REACHED" ||
+              previous.refreshError?.code ===
+                "PROVIDER_BUSY" ||
+              previous.refreshError?.code ===
+                "PROVIDER_UNAVAILABLE";
+
+            return {
+              ...previous,
+              saved,
+              refreshStatus,
+              loading: false,
+              loadError: null,
+              // The status panel now owns persisted provider notices.
+              // Also remove an old notice when later status is healthy.
+              refreshError:
+                problem || previousProviderError
+                  ? null
+                  : previous.refreshError,
+            };
+          });
 
           if (
             (refreshStatus.processing_enabled || refreshStatus.status === "running") &&
