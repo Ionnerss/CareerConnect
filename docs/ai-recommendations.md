@@ -45,16 +45,16 @@ What happens when a key is missing:
 
 ## API
 
-`POST /api/recommendations` builds a fresh set (this is the call that costs money). It is a POST so that link prefetching or crawlers cannot trigger it. `GET /api/recommendations` reads the latest saved run without calling the AI. Responses are `Cache-Control: private, no-store`.
+`GET /api/recommendations` reads the latest saved run without calling the AI. `POST /api/recommendations/refresh` (and `POST /api/recommendations`, kept for compatibility) asks for a fresh run and starts it straight away: 200 `refreshed` when it finished, 202 `already_pending` when another run is already in progress. These are POST requests so that link prefetching or crawlers cannot trigger them. `GET /api/recommendations/status` reports the refresh state, and `GET`/`PUT /api/recommendations/preferences` read and change the background-refresh setting of the seeker. Responses are `Cache-Control: private, no-store`.
 
-Error codes and HTTP status: `UNAUTHENTICATED` 401, `MFA_REQUIRED` 403, `NOT_JOB_SEEKER` 403, `AUTH_UNAVAILABLE` 503, `AI_NOT_CONFIGURED` 503, `LOAD_FAILED` 500, `BACKEND_ERROR` 500.
+Error codes and HTTP status: `UNAUTHENTICATED` 401, `MFA_REQUIRED` 403, `NOT_JOB_SEEKER` 403, `AUTH_UNAVAILABLE` 503, `AI_NOT_CONFIGURED` 503, `RATE_LIMITED` 429 (refresh only), `LOAD_FAILED` 500, `BACKEND_ERROR` 500.
 
 ## Cost and quotas
 
-- Each POST (page load, Refresh, or the dashboard button) makes about **10 Jev calls + 1 Groq call**.
+- Each fresh run makes about **10 Jev calls + 1 Groq call**. If the inputs have not changed since the last run, the saved result is reused instead of calling the AI again.
 - Jev is paid from the AI Gateway credit of the key owner. Keep a budget set on the key.
 - Groq runs on the free tier. Its rate limits were not tested under load.
-- There is **no rate limit and no cache** for POST yet. Avoid repeated Refresh clicks in demos. Background refresh and caching are planned in #201 (Sprint 4).
+- Daily limits cap the cost: Jev 300 calls a day in total and 30 per seeker, Groq 100 a day and 5 per seeker (provider policies from #383). A refresh that hits a limit does not call the AI, and the last saved results stay on screen.
 
 ## Privacy: what leaves the app
 
@@ -90,8 +90,8 @@ Manual job search and applying never depend on this feature.
 
 ## Known limits
 
-- Results are generated on demand. Reusing earlier ratings, scheduled refresh and cleanup of old runs are not implemented yet.
-- No per-user rate limit on POST.
+- Background refresh (#201) runs every 30 minutes only when it is switched on, and it stays off until it is verified on the hosted app. Manual refresh works without it. Cleanup of old runs is not implemented yet.
+- If a provider fails, the seeker keeps the last successful results until the next refresh succeeds.
 - Ratings depend on how complete the profile and the posting are. Sparse postings produce low confidence.
 
 ## Ownership
