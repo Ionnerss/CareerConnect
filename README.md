@@ -10,7 +10,7 @@ Job seekers usually tend to have a hard time managing job postings and lack the 
 
 ## Proposed solution
 
-Hence, CareerConnect provides a platform for all job seekers to get the most efficient and reliable job search on the market. The platform uses AI to recommend relevant jobs to job seekers and to help recruiters compare applicants against weighted job requirements. The web app will offer the user some job recommendations purely based on skills that they own and the possible inadequate years of work experience that they may have.
+Hence, CareerConnect provides a platform for all job seekers to get the most efficient and reliable job search on the market. The platform uses AI to recommend relevant jobs to job seekers and to help recruiters compare applicants against weighted job requirements. Recommendations are based on the skills, experience, education and preferences of the seeker, and the seeker always decides where to apply.
 
 ## Team members
 
@@ -22,7 +22,7 @@ Hence, CareerConnect provides a platform for all job seekers to get the most eff
 
 ## Technologies
 
-CareerConnect will use **Next.js**, **TypeScript**, and **PostgreSQL through Supabase**. This stack supports frontend and backend development within one application, with a relational database for users, job postings, and applications.
+CareerConnect uses **Next.js**, **TypeScript**, and **PostgreSQL through Supabase**. This stack supports frontend and backend development within one application, with a relational database for users, job postings, and applications.
 
 | Category                          | Technology                  | Purpose                                                                     |
 | --------------------------------- | --------------------------- | --------------------------------------------------------------------------- |
