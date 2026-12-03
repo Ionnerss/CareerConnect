@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   schedule:
     # Every 30 minutes, away from the start-of-hour Actions peak.
-    - cron: "13,43 * * * *"
+    - cron: "17,47 * * * *"
 
 permissions:
   contents: read
