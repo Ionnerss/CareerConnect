@@ -88,6 +88,20 @@ describe("HomeNavigation", () => {
     expect(reopened.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(reopened);
   });
+
+  it("keeps the mobile menu open when a key other than Escape is pressed", async () => {
+    const user = userEvent.setup();
+    render(<HomeNavigation />);
+
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.keyDown(document, { key: "Enter" });
+
+    expect(
+      screen
+        .getByRole("button", { name: "Close navigation" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
 });
 
 describe("homepage structure", () => {

@@ -250,4 +250,356 @@ describe("getUserApplications", () => {
         expect(calls.some((call) => call.table === "job")).toBe(false);
         expect(calls.some((call) => call.table === "profiles_public")).toBe(false);
     });
+      // --------------------------------------------------
+  // Authentication and applicant isolation
+  // --------------------------------------------------
+
+  it("returns an empty list for an unauthenticated user", async () => {
+    const from = vi.fn();
+
+    mockRequireMfaForAction.mockResolvedValue({
+      user: null,
+      supabase: { from },
+    });
+
+    expect(await getUserApplications()).toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("filters applications by the authenticated applicant ID", async () => {
+    results.applications = [{ data: [], error: null }];
+
+    await getUserApplications();
+
+    expect(calls).toContainEqual({
+      table: "applications",
+      method: "eq",
+      args: ["applicant_id", USER_ID],
+    });
+  });
+
+  it("propagates authentication service failures", async () => {
+    mockRequireMfaForAction.mockRejectedValue(
+      new Error("Authentication unavailable"),
+    );
+
+    await expect(getUserApplications()).rejects.toThrow(
+      "Authentication unavailable",
+    );
+
+    expect(calls).toEqual([]);
+  });
+
+  // --------------------------------------------------
+  // Database error handling
+  // --------------------------------------------------
+
+  it("throws when the initial application query fails", async () => {
+    results.applications = [
+      {
+        data: null,
+        error: { message: "Application query failed" },
+      },
+    ];
+
+    await expect(getUserApplications()).rejects.toMatchObject({
+      message: "Application query failed",
+    });
+
+    expect(calls.some((call) => call.table === "job")).toBe(false);
+  });
+
+  it("throws when the job lookup fails", async () => {
+    results.applications = [
+      { data: [application(1)], error: null },
+    ];
+
+    results.job = [
+      {
+        data: null,
+        error: { message: "Job lookup failed" },
+      },
+    ];
+
+    await expect(getUserApplications()).rejects.toMatchObject({
+      message: "Job lookup failed",
+    });
+
+    expect(
+      calls.some((call) => call.table === "profiles_public"),
+    ).toBe(false);
+  });
+
+  it("throws when the recruiter lookup fails", async () => {
+    results.applications = [
+      { data: [application(1)], error: null },
+    ];
+
+    results.job = [
+      {
+        data: [{
+          id: JOB_ID,
+          title: "Developer",
+          firm_name: "Acme",
+          location: "Montreal",
+          recruiter_id: RECRUITER_ID,
+        }],
+        error: null,
+      },
+    ];
+
+    results.profiles_public = [
+      {
+        data: null,
+        error: { message: "Recruiter lookup failed" },
+      },
+    ];
+
+    await expect(getUserApplications()).rejects.toMatchObject({
+      message: "Recruiter lookup failed",
+    });
+  });
+
+  // --------------------------------------------------
+  // Missing data and application history
+  // --------------------------------------------------
+
+  it("handles a null application query result", async () => {
+    results.applications = [{ data: null, error: null }];
+
+    expect(await getUserApplications()).toEqual([]);
+
+    expect(calls.some((call) => call.table === "job")).toBe(false);
+  });
+
+  it("preserves an application when its job ID is null", async () => {
+    results.applications = [
+      {
+        data: [{ ...application(1), job_id: null }],
+        error: null,
+      },
+    ];
+
+    expect(await getUserApplications()).toEqual([
+      {
+        id: "app-0001",
+        status: "In Progress",
+        created_at: CREATED_AT,
+        job: null,
+      },
+    ]);
+
+    expect(calls.some((call) => call.table === "job")).toBe(false);
+  });
+
+  it("preserves application history when the associated job is missing", async () => {
+    results.applications = [
+      { data: [application(1)], error: null },
+    ];
+
+    results.job = [{ data: [], error: null }];
+
+    expect(await getUserApplications()).toEqual([
+      {
+        id: "app-0001",
+        status: "In Progress",
+        created_at: CREATED_AT,
+        job: null,
+      },
+    ]);
+
+    expect(
+      calls.some((call) => call.table === "profiles_public"),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["missing recruiter profile", RECRUITER_ID],
+    ["null recruiter ID", null],
+  ])("uses an empty recruiter name for a %s", async (_scenario, recruiterId) => {
+    results.applications = [
+      { data: [application(1)], error: null },
+    ];
+
+    results.job = [
+      {
+        data: [{
+          id: JOB_ID,
+          title: "Developer",
+          firm_name: null,
+          location: "Montreal",
+          recruiter_id: recruiterId,
+        }],
+        error: null,
+      },
+    ];
+
+    results.profiles_public = [{ data: [], error: null }];
+
+    const loaded = await getUserApplications();
+
+    expect(loaded[0].job).toEqual({
+      title: "Developer",
+      firm_name: null,
+      location: "Montreal",
+      recruiter_name: "",
+    });
+
+    if (recruiterId === null) {
+      expect(
+        calls.some((call) => call.table === "profiles_public"),
+      ).toBe(false);
+    }
+  });
+
+  it("preserves application statuses and creation dates", async () => {
+    const rows = [
+      {
+        ...application(3),
+        job_id: null,
+        status: "In Progress",
+        created_at: "2026-11-12T12:00:00Z",
+      },
+      {
+        ...application(2),
+        job_id: null,
+        status: "Rejected",
+        created_at: "2026-11-11T12:00:00Z",
+      },
+      {
+        ...application(1),
+        job_id: null,
+        status: null,
+        created_at: "2026-11-10T12:00:00Z",
+      },
+    ];
+
+    results.applications = [{ data: rows, error: null }];
+
+    expect(await getUserApplications()).toEqual(
+      rows.map((item) => ({
+        id: item.id,
+        status: item.status,
+        created_at: item.created_at,
+        job: null,
+      })),
+    );
+  });
+
+  // --------------------------------------------------
+  // Lookup deduplication and pagination boundaries
+  // --------------------------------------------------
+
+  it("deduplicates job and recruiter IDs during lookups", async () => {
+    const secondJobId = "job-b";
+
+    results.applications = [
+      {
+        data: [
+          application(3),
+          application(2),
+          { ...application(1), job_id: secondJobId },
+        ],
+        error: null,
+      },
+    ];
+
+    results.job = [
+      {
+        data: [
+          {
+            id: JOB_ID,
+            title: "Developer",
+            firm_name: "Acme",
+            location: "Montreal",
+            recruiter_id: RECRUITER_ID,
+          },
+          {
+            id: secondJobId,
+            title: "Analyst",
+            firm_name: "Acme",
+            location: "Montreal",
+            recruiter_id: RECRUITER_ID,
+          },
+        ],
+        error: null,
+      },
+    ];
+
+    results.profiles_public = [
+      {
+        data: [{
+          id: RECRUITER_ID,
+          full_name: "Recruiter",
+        }],
+        error: null,
+      },
+    ];
+
+    const loaded = await getUserApplications();
+
+    expect(loaded).toHaveLength(3);
+
+    expect(calls.filter(
+      (call) => call.table === "job" && call.method === "in",
+    )).toEqual([
+      {
+        table: "job",
+        method: "in",
+        args: ["id", [JOB_ID, secondJobId]],
+      },
+    ]);
+
+    expect(calls.filter(
+      (call) =>
+        call.table === "profiles_public" && call.method === "in",
+    )).toEqual([
+      {
+        table: "profiles_public",
+        method: "in",
+        args: ["id", [RECRUITER_ID]],
+      },
+    ]);
+
+    expect(loaded.every(
+      (item) => item.job?.recruiter_name === "Recruiter",
+    )).toBe(true);
+  });
+
+  it("handles exactly 1000 applications followed by an empty page", async () => {
+    const firstPage = Array.from(
+      { length: 1000 },
+      (_, index) => ({
+        ...application(1000 - index),
+        job_id: null,
+      }),
+    );
+
+    results.applications = [
+      { data: firstPage, error: null },
+      { data: [], error: null },
+    ];
+
+    const loaded = await getUserApplications();
+
+    expect(loaded).toHaveLength(1000);
+    expect(loaded[0].id).toBe("app-1000");
+    expect(loaded.at(-1)?.id).toBe("app-0001");
+
+    expect(calls.filter(
+      (call) =>
+        call.table === "applications" && call.method === "range",
+    )).toEqual([
+      {
+        table: "applications",
+        method: "range",
+        args: [0, 999],
+      },
+      {
+        table: "applications",
+        method: "range",
+        args: [1000, 1999],
+      },
+    ]);
+  });
 });

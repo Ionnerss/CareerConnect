@@ -29,4 +29,43 @@ describe("normalizeJobSearchQuery", () => {
     const result = normalizeJobSearchQuery("a".repeat(MAX_JOB_SEARCH_LENGTH + 50));
     expect(result).toHaveLength(MAX_JOB_SEARCH_LENGTH);
   });
+
+  it("normalizes a query containing only prohibited characters", () => {
+    expect(normalizeJobSearchQuery(",()%*\\")).toBe("");
+  });
+
+  it("normalizes tabs and line breaks", () => {
+    expect(
+      normalizeJobSearchQuery("software\t\nengineer")
+    ).toBe("software engineer");
+  });
+
+  it("preserves a query at the exact maximum length", () => {
+    const query = "a".repeat(MAX_JOB_SEARCH_LENGTH);
+
+    expect(normalizeJobSearchQuery(query)).toBe(query);
+  });
+
+  it("removes trailing whitespace introduced by truncation", () => {
+    const query =
+      "a".repeat(MAX_JOB_SEARCH_LENGTH - 1) + " developer";
+
+    expect(normalizeJobSearchQuery(query)).toBe(
+      "a".repeat(MAX_JOB_SEARCH_LENGTH - 1)
+    );
+  });
+
+  it("preserves mixed-case keywords", () => {
+    expect(normalizeJobSearchQuery("  ReAcT  ")).toBe("ReAcT");
+  });
+
+  it("preserves accented characters in search queries", () => {
+    expect(normalizeJobSearchQuery("Développeur Montréal"))
+      .toBe("Développeur Montréal");
+  });
+
+  it("treats whitespace-only queries as empty", () => {
+    expect(normalizeJobSearchQuery(" \t\n\r ")).toBe("");
+  });
+
 });
