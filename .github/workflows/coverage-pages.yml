@@ -1,0 +1,392 @@
+name: Publish coverage reports
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+# Serialize updates to the shared report archive and Pages site.
+concurrency:
+  group: coverage-pages
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare coverage site
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+
+    outputs:
+      publish: ${{ steps.report.outputs.publish }}
+      pr_number: ${{ steps.report.outputs.pr_number }}
+      head_sha: ${{ steps.report.outputs.head_sha }}
+      report_path: ${{ steps.report.outputs.report_path }}
+
+    steps:
+      - name: Validate source run and locate report
+        id: report
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const run = context.payload.workflow_run;
+            core.setOutput("publish", "false");
+
+            const { data: currentRun } = await github.rest.actions.getWorkflowRun({
+              owner,
+              repo,
+              run_id: run.id,
+            });
+
+            if (
+              currentRun.event !== "pull_request" ||
+              currentRun.head_repository?.full_name !== `${owner}/${repo}` ||
+              currentRun.actor?.login === "dependabot[bot]"
+            ) {
+              core.info("Skipping an ineligible source run.");
+              return;
+            }
+
+            if (!["success", "failure"].includes(currentRun.conclusion)) {
+              core.info("Skipping an incomplete or cancelled CI run.");
+              return;
+            }
+
+            if (currentRun.run_attempt !== run.run_attempt) {
+              core.info("A newer attempt exists for this CI run.");
+              return;
+            }
+
+            if (currentRun.pull_requests.length !== 1) {
+              core.info("Expected exactly one associated PR.");
+              return;
+            }
+
+            const prNumber = currentRun.pull_requests[0].number;
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+
+            if (
+              pr.state !== "open" ||
+              pr.head.repo?.full_name !== `${owner}/${repo}` ||
+              pr.head.sha !== currentRun.head_sha ||
+              pr.user.login === "dependabot[bot]" ||
+              !["dev", "main"].includes(pr.base.ref)
+            ) {
+              core.info("Skipping an ineligible or outdated PR report.");
+              return;
+            }
+
+            const artifacts = await github.paginate(
+              github.rest.actions.listWorkflowRunArtifacts,
+              { owner, repo, run_id: run.id, per_page: 100 },
+            );
+
+            const name = `vitest-coverage-${run.id}-${run.run_attempt}`;
+            const artifact = artifacts.find(
+              (item) => item.name === name && !item.expired,
+            );
+
+            if (!artifact) {
+              core.info("No coverage artifact exists for this attempt.");
+              return;
+            }
+
+            let archiveExists = true;
+
+            try {
+              await github.rest.git.getRef({
+                owner,
+                repo,
+                ref: "heads/coverage-pages",
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              archiveExists = false;
+            }
+
+            core.setOutput("publish", "true");
+            core.setOutput("artifact_id", String(artifact.id));
+            core.setOutput("pr_number", String(prNumber));
+            core.setOutput("head_sha", pr.head.sha);
+            core.setOutput(
+              "report_path",
+              `coverage/pr-${prNumber}/run-${run.id}-${run.run_attempt}`,
+            );
+            core.setOutput("archive_exists", String(archiveExists));
+            core.setOutput(
+              "archive_ref",
+              archiveExists
+                ? "coverage-pages"
+                : context.payload.repository.default_branch,
+            );
+
+      - name: Download source coverage artifact
+        if: steps.report.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.report.outputs.artifact_id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/coverage-input
+          merge-multiple: true
+
+      - name: Check out report archive
+        if: steps.report.outputs.publish == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.report.outputs.archive_ref }}
+          path: report-archive
+          persist-credentials: true
+
+      - name: Initialize archive branch
+        if: >-
+          steps.report.outputs.publish == 'true' &&
+          steps.report.outputs.archive_exists != 'true'
+        working-directory: report-archive
+        run: git switch --orphan coverage-pages
+
+      - name: Assemble static report site
+        if: steps.report.outputs.publish == 'true'
+        env:
+          REPORT_PATH: ${{ steps.report.outputs.report_path }}
+          SOURCE_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import shutil
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+
+          source = Path(os.environ["RUNNER_TEMP"]) / "coverage-input"
+          site = Path("report-archive/site")
+          relative = os.environ["REPORT_PATH"]
+
+          if not re.fullmatch(
+              r"coverage/pr-[0-9]+/run-[0-9]+-[0-9]+", relative
+          ):
+              raise RuntimeError("Unexpected report destination")
+
+          # Treat the downloaded report as static data only.
+          for item in source.rglob("*"):
+              if item.is_symlink():
+                  raise RuntimeError(f"Report contains a symlink: {item}")
+              if not item.is_file() and not item.is_dir():
+                  raise RuntimeError(f"Unsupported report entry: {item}")
+
+          if not (source / "index.html").is_file():
+              raise RuntimeError("The artifact has no HTML index.html")
+
+          created = datetime.fromisoformat(
+              os.environ["SOURCE_CREATED_AT"].replace("Z", "+00:00")
+          )
+          cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+
+          if created < cutoff:
+              raise RuntimeError("The source report is older than 14 days")
+
+          destination = site / relative
+
+          # Re-running the publisher replaces only this exact run's report.
+          if destination.exists():
+              shutil.rmtree(destination)
+          destination.mkdir(parents=True)
+
+          allowed_extensions = {
+              ".html", ".css", ".js", ".png", ".svg",
+              ".ico", ".jpg", ".jpeg", ".gif", ".woff", ".woff2",
+          }
+
+          for item in source.rglob("*"):
+              if not item.is_file():
+                  continue
+              relative_file = item.relative_to(source)
+              if any(part.startswith(".") for part in relative_file.parts):
+                  continue
+              if item.suffix.lower() not in allowed_extensions:
+                  continue
+
+              target = destination / relative_file
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(item, target)
+
+          (destination / "publication.json").write_text(
+              json.dumps({"created_at": created.isoformat()}),
+              encoding="utf-8",
+          )
+
+          # Prune expired reports when a new report is published.
+          for report in (site / "coverage").glob("pr-*/run-*"):
+              metadata = report / "publication.json"
+              timestamp = datetime.fromisoformat(
+                  json.loads(metadata.read_text(encoding="utf-8"))["created_at"]
+              )
+              if timestamp < cutoff:
+                  shutil.rmtree(report)
+
+          links = []
+          for index in sorted(
+              (site / "coverage").glob("pr-*/run-*/index.html")
+          ):
+              relative_index = index.relative_to(site).as_posix()
+              label = f"{index.parent.parent.name} / {index.parent.name}"
+              links.append(f'<li><a href="{relative_index}">{label}</a></li>')
+
+          (site / "index.html").write_text(
+              '<!doctype html><html lang="en"><meta charset="utf-8">'
+              '<meta name="viewport" content="width=device-width,initial-scale=1">'
+              '<title>CareerConnect coverage</title>'
+              '<h1>CareerConnect coverage reports</h1>'
+              '<p>Reports expire after 14 days and are removed on a later publication.</p>'
+              '<ul>' + "".join(links) + '</ul></html>',
+              encoding="utf-8",
+          )
+
+          total_bytes = sum(
+              item.stat().st_size for item in site.rglob("*")
+              if item.is_file()
+          )
+          if total_bytes > 750 * 1024 * 1024:
+              raise RuntimeError("Coverage site exceeds the 750 MiB size budget")
+          PY
+
+      - name: Save report archive
+        if: steps.report.outputs.publish == 'true'
+        working-directory: report-archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          mkdir -p web
+          cat > web/vercel.json <<'JSON'
+          {
+            "$schema": "https://openapi.vercel.sh/vercel.json",
+            "git": {
+              "deploymentEnabled": {
+                "coverage-pages": false
+              }
+            }
+          }
+          JSON
+
+          git add --all -- site web/vercel.json
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Update published coverage reports"
+            git push origin HEAD:refs/heads/coverage-pages
+          fi
+
+      - name: Upload Pages site
+        if: steps.report.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: report-archive/site
+
+  deploy:
+    name: Deploy coverage site
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      pages: write
+      id-token: write
+      pull-requests: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+
+      - name: Add HTML report link to coverage comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
+          REPORT_PATH: ${{ needs.prepare.outputs.report_path }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const run = context.payload.workflow_run;
+            const issue_number = Number(process.env.PR_NUMBER);
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: issue_number,
+            });
+
+            if (
+              pr.state !== "open" ||
+              pr.head.sha !== process.env.HEAD_SHA
+            ) {
+              core.info("The PR changed while its report was publishing.");
+              return;
+            }
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number, per_page: 100 },
+            );
+
+            const runMarker =
+              `<!-- coverage-run:${run.id}:${run.run_attempt} -->`;
+
+            const comment = comments.find(
+              (item) =>
+                item.user?.login === "github-actions[bot]" &&
+                item.body?.startsWith(
+                  "<!-- careerconnect-vitest-coverage -->",
+                ) &&
+                item.body.includes(runMarker),
+            );
+
+            if (!comment) {
+              core.info("No matching coverage comment; leaving comments unchanged.");
+              return;
+            }
+
+            const base = process.env.PAGE_URL.replace(/\/?$/, "/");
+            const url = new URL(
+              `${process.env.REPORT_PATH}/index.html`,
+              base,
+            ).href;
+
+            const marker = "<!-- coverage-html-report -->";
+            const existingBody = comment.body.split(marker)[0].trimEnd();
+
+            const body = [
+              existingBody,
+              "",
+              marker,
+              `[View HTML coverage report](${url})`,
+              "Hosted reports expire after 14 days and are removed on a later publication.",
+            ].join("\n");
+
+            await github.rest.issues.updateComment({
+              owner,
+              repo,
+              comment_id: comment.id,
+              body,
+            });
