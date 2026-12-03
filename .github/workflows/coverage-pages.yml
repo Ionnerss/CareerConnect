@@ -17,8 +17,7 @@ jobs:
     name: Prepare coverage site
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.actor.login != 'dependabot[bot]'
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -43,28 +42,37 @@ jobs:
             const run = context.payload.workflow_run;
             core.setOutput("publish", "false");
 
-            if (!["success", "failure"].includes(run.conclusion)) {
-              core.info("Skipping an incomplete or cancelled CI run.");
-              return;
-            }
-
             const { data: currentRun } = await github.rest.actions.getWorkflowRun({
               owner,
               repo,
               run_id: run.id,
             });
 
+            if (
+              currentRun.event !== "pull_request" ||
+              currentRun.head_repository?.full_name !== `${owner}/${repo}` ||
+              currentRun.actor?.login === "dependabot[bot]"
+            ) {
+              core.info("Skipping an ineligible source run.");
+              return;
+            }
+
+            if (!["success", "failure"].includes(currentRun.conclusion)) {
+              core.info("Skipping an incomplete or cancelled CI run.");
+              return;
+            }
+
             if (currentRun.run_attempt !== run.run_attempt) {
               core.info("A newer attempt exists for this CI run.");
               return;
             }
 
-            if (run.pull_requests.length !== 1) {
+            if (currentRun.pull_requests.length !== 1) {
               core.info("Expected exactly one associated PR.");
               return;
             }
 
-            const prNumber = run.pull_requests[0].number;
+            const prNumber = currentRun.pull_requests[0].number;
             const { data: pr } = await github.rest.pulls.get({
               owner,
               repo,
@@ -74,7 +82,7 @@ jobs:
             if (
               pr.state !== "open" ||
               pr.head.repo?.full_name !== `${owner}/${repo}` ||
-              pr.head.sha !== run.head_sha ||
+              pr.head.sha !== currentRun.head_sha ||
               pr.user.login === "dependabot[bot]" ||
               !["dev", "main"].includes(pr.base.ref)
             ) {
