@@ -33,6 +33,26 @@ https://career-connect-att-third.vercel.app/api/internal/recommendations/refresh
 
 The route requires a bearer secret and processes at most one eligible seeker per invocation. Its successful response includes `success: true` and `stats`.
 
+## GitHub Actions scheduling difficulties
+
+Background recommendation refreshes were initially scheduled through GitHub Actions. During deployment verification, the recommendation workflow was active on `main`, but no automatic `schedule` runs appeared during the observation period.
+
+A separate diagnostic workflow was added on the default branch to run every five minutes and print the triggering event and current time. It required no application secrets or worker invocation, but it also produced no scheduled runs during the investigation.
+
+A manual GitHub Actions run successfully reached the deployed Vercel worker and completed a recommendation refresh. Together, these observations pointed to scheduled-event delivery as the likely failure point. They did not establish why GitHub omitted those runs. GitHub documents that scheduled workflows can be delayed or dropped under load, but the specific cause in this repository was not confirmed.
+
+With the project submission approaching, the automatic caller was moved to Supabase Cron. It invokes the same authenticated worker endpoint every 30 minutes, preserving the existing claim handling, caching, retry logic, and provider budgets.
+
+Verification established that:
+
+- A manual HTTP request from Supabase completed a refresh for one seeker.
+- The scheduled Supabase invocation at 07:17 UTC on December 3, 2026 returned HTTP 200 with `success: true` and `selected: 0`.
+- GitHub's `RECOMMENDATION_DISPATCH_ENABLED` variable was set to `false` to prevent duplicate automatic callers.
+
+The scheduled Supabase result verifies timer delivery and worker connectivity. Since no seeker was selected in that run, it does not by itself demonstrate an unattended update of saved recommendations.
+
+Reference: [GitHub scheduled workflow documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+
 ## Automatic caller
 
 Supabase Cron is the automatic caller for the hosted deployment. The earlier GitHub Actions recommendation workflow remains in the repository, but its job is gated by the Actions variable `RECOMMENDATION_DISPATCH_ENABLED`. Keep that variable set to `false` while Supabase Cron is active so there is only one automatic caller.
