@@ -1,5 +1,9 @@
 # CareerConnect
 
+## Live application
+
+[Open CareerConnect on Vercel](https://career-connect-att-third.vercel.app/)
+
 ## Project description
 
 CareerConnect is the newest and most trending web application that exists today for job seekers. Recruiters use this website daily to hire new candidates and network amongst important people.
